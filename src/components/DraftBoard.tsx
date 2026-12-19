@@ -21,7 +21,7 @@ export function DraftBoard({
     prefix: string,
     isBanned = prefix.endsWith("b")
   ) => (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+    <div className="mt-1.5 flex flex-wrap justify-center gap-2">
       {codes.map((code) => {
         const imgSrc = getCharacterImage(code);
         const name = getName(code);
@@ -29,21 +29,14 @@ export function DraftBoard({
         return (
           <div
             key={`${prefix}-${code}`}
-            style={{ width: 64, textAlign: "center", fontSize: 12 }}
+            className="w-32 text-center text-xs"
           >
             {imgSrc && (
-              <div style={{ position: "relative", width: "100%", aspectRatio: "1 / 1" }}>
+              <div className="relative aspect-square w-full">
                 <img
                   src={imgSrc}
                   alt={name}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    borderRadius: 6,
-                    border: "1px solid #94a3b8",
-                    opacity: isBanned ? 0.5 : 1,
-                  }}
+                  className={`h-full w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${isBanned ? " opacity-50" : ""}`}
                   onError={(e) => {
                     e.currentTarget.style.display = "none";
                   }}
@@ -51,13 +44,7 @@ export function DraftBoard({
                 {isBanned && (
                   <svg
                     viewBox="0 0 24 24"
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      width: "100%",
-                      height: "100%",
-                      pointerEvents: "none",
-                    }}
+                    className="pointer-events-none absolute inset-0 h-full w-full"
                   >
                     <line
                       x1="4"
@@ -81,7 +68,7 @@ export function DraftBoard({
                 )}
               </div>
             )}
-            <div style={{ marginTop: 2, wordBreak: "break-word" }}>
+            <div className="mt-0.5 break-words text-[28px] font-semibold leading-[1.2]">
               {name}
             </div>
           </div>
@@ -89,20 +76,9 @@ export function DraftBoard({
       })}
     </div>
   );
-
   return (
-    <div style={{ marginBottom: 20 }}>
-      <div
-        style={{
-          padding: 12,
-          marginBottom: 12,
-          borderRadius: 8,
-          background: "#1e293b",
-          color: "#f8fafc",
-          textAlign: "center",
-          fontWeight: 600,
-        }}
-      >
+    <section className="mb-5">
+      <div className="mb-3 rounded-lg bg-slate-800 p-3 text-center font-semibold text-slate-50">
         Game {game.game} — {game.map} |{" "}
         {currentStep
           ? `Step ${currentStep.step}/14: ${currentStep.phase} — ${currentStep.label}`
@@ -110,17 +86,17 @@ export function DraftBoard({
       </div>
 
       {previousGameBans.length > 0 && (
-        <div style={{ fontSize: 13, marginBottom: 12, color: "#b45309" }}>
+        <div className="mb-3 text-[13px] text-amber-700 dark:text-amber-400">
           <strong>Previous Game Bans (Cannot ban this game, still pickable): </strong>
           {previousGameBans.map((c) => `${getName(c)} (${c})`).join(", ")}
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Blue Side */}
-        <div style={{ border: "2px solid #2563eb", borderRadius: 8, padding: 12 }}>
-          <h3 style={{ margin: "0 0 8px", color: "#2563eb" }}>Blue Team</h3>
-          <div style={{ marginBottom: 12 }}>
+        <div className="rounded-lg border-2 border-blue-600 p-3">
+          <h3 className="mb-2 font-semibold text-blue-600">Blue Team</h3>
+          <div className="mb-3">
             <strong>Bans ({game.bans.blue.length}/3):</strong>
             {renderCharacterRow(game.bans.blue, "bb")}
           </div>
@@ -131,9 +107,9 @@ export function DraftBoard({
         </div>
 
         {/* Red Side */}
-        <div style={{ border: "2px solid #dc2626", borderRadius: 8, padding: 12 }}>
-          <h3 style={{ margin: "0 0 8px", color: "#dc2626" }}>Red Team</h3>
-          <div style={{ marginBottom: 12 }}>
+        <div className="rounded-lg border-2 border-red-600 p-3">
+          <h3 className="mb-2 font-semibold text-red-600">Red Team</h3>
+          <div className="mb-3">
             <strong>Bans ({game.bans.red.length}/3):</strong>
             {renderCharacterRow(game.bans.red, "rb")}
           </div>
@@ -143,6 +119,6 @@ export function DraftBoard({
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

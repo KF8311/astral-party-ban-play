@@ -29,31 +29,26 @@ export function TurnOrder({
   };
 
   return (
-    <div
-      style={{
-        border: `1px solid ${team === "blue" ? "#2563eb" : "#dc2626"}`,
-        borderRadius: 8,
-        padding: 12,
-      }}
+    <section
+      className={`rounded-lg border p-3 ${
+        team === "blue" ? "border-blue-600" : "border-red-600"
+      }`}
     >
-      <h4 style={{ margin: "0 0 8px", textTransform: "capitalize" }}>
+      <h2 className="mb-2 text-base font-semibold capitalize">
         {team} Turn Order ({order.length}/4)
-      </h4>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+      </h2>
+      <div className="mb-2 flex flex-wrap gap-2">
         {picks.map((code) => {
           const idx = order.indexOf(code);
           return (
             <button
               key={code}
               onClick={() => togglePick(code)}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 6,
-                border: "1px solid #94a3b8",
-                background: idx !== -1 ? "#0f172a" : "#f8fafc",
-                color: idx !== -1 ? "#fff" : "#0f172a",
-                cursor: "pointer",
-              }}
+              className={`cursor-pointer rounded-md border border-slate-400 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                idx !== -1
+                  ? "bg-slate-900 text-white dark:bg-slate-700"
+                  : "bg-slate-50 text-slate-900 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              }`}
             >
               {idx !== -1 ? `${idx + 1}. ` : ""}
               {getName(code)}
@@ -62,10 +57,13 @@ export function TurnOrder({
         })}
       </div>
       {order.length > 0 && (
-        <button onClick={() => onChangeOrder(team, [])} style={{ fontSize: 12 }}>
+        <button
+          className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          onClick={() => onChangeOrder(team, [])}
+        >
           Clear Order
         </button>
       )}
-    </div>
+    </section>
   );
 }

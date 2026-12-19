@@ -30,29 +30,16 @@ export function CharacterPool({
   );
 
   return (
-    <div style={{ marginTop: 16 }}>
+    <section className="mt-4">
       <input
         type="text"
         placeholder="Search by name or code (e.g. 101 or Mimi)..."
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        style={{
-          width: "100%",
-          maxWidth: 320,
-          padding: "8px 12px",
-          marginBottom: 12,
-          borderRadius: 6,
-          border: "1px solid #cbd5e1",
-        }}
+        className="mb-3 w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
       />
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(125px, 1fr))",
-          gap: 8,
-        }}
-      >
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-2">
         {filtered.map((char) => {
           const check = canSelect(state, char.code);
           const wasPrevBanned = state.previousGameBans.includes(char.code);
@@ -65,36 +52,26 @@ export function CharacterPool({
               disabled={!check.ok}
               title={check.reason ?? `${char.code} - ${name}`}
               onClick={() => onSelect(char.code)}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 6,
-                padding: "8px",
-                borderRadius: 6,
-                border: wasPrevBanned ? "2px dashed #d97706" : "1px solid #94a3b8",
-                background: check.ok ? "#ffffff" : "#e2e8f0",
-                color: check.ok ? "#0f172a" : "#64748b",
-                cursor: check.ok ? "pointer" : "not-allowed",
-                textAlign: "left",
-              }}
+              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                wasPrevBanned ? "border-2 border-dashed border-amber-600" : "border border-slate-400"
+              } ${
+                check.ok
+                  ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                  : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+              }`}
             >
               <div>
-                <div style={{ fontSize: 11, opacity: 0.7 }}>{char.code}</div>
-                <div style={{ fontWeight: 600 }}>{name}</div>
+                <div className="text-[11px] opacity-70">{char.code}</div>
+                <div className="font-semibold">{name}</div>
               </div>
 
               {imgSrc && (
                 <img
                   src={imgSrc}
                   alt={name}
-                  style={{
-                    width: "100%",
-                    aspectRatio: "1 / 1",
-                    objectFit: "cover",
-                    borderRadius: 6,
-                    border: "1px solid #94a3b8",
-                    opacity: check.ok ? 1 : 0.45,
-                  }}
+                  className={`aspect-square w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${
+                    check.ok ? "" : " opacity-[0.45]"
+                  }`}
                   onError={(e) => {
                     e.currentTarget.style.display = "none";
                   }}
@@ -104,6 +81,6 @@ export function CharacterPool({
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

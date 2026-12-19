@@ -77,23 +77,25 @@ export default function App() {
   };
 
   return (
-    <div
-      style={{
-        width: "100%",
-        maxWidth: 1920,
-        margin: "0 auto",
-        padding: 20,
-        boxSizing: "border-box",
-        fontFamily: "system-ui, sans-serif",
-      }}
-    >
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>Astral Party BP Draft (BO3)</h2>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={handleUndo} disabled={game.stepIndex === 0}>
+    <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-2xl font-bold tracking-tight sm:text-3xl">
+          Astral Party BP Draft (BO3)
+        </h1>
+        <div className="flex gap-2">
+          <button
+            className="rounded-md bg-slate-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={handleUndo}
+            disabled={game.stepIndex === 0}
+          >
             Undo
           </button>
-          <button onClick={handleResetSeries}>Reset Series</button>
+          <button
+            className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+            onClick={handleResetSeries}
+          >
+            Reset Series
+          </button>
         </div>
       </header>
 
@@ -105,8 +107,8 @@ export default function App() {
       />
 
       {draftComplete ? (
-        <div style={{ display: "grid", gap: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className="grid gap-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <TurnOrder
               team="blue"
               picks={game.picks.blue}
@@ -124,11 +126,17 @@ export default function App() {
           </div>
 
           {state.currentGame < state.bestOf && (
-            <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-              <button onClick={() => handleNextGame("blue")}>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <button
+                className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                onClick={() => handleNextGame("blue")}
+              >
                 Blue Wins → Next Game
               </button>
-              <button onClick={() => handleNextGame("red")}>
+              <button
+                className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                onClick={() => handleNextGame("red")}
+              >
                 Red Wins → Next Game
               </button>
             </div>
@@ -141,6 +149,6 @@ export default function App() {
           onSelect={handleSelect}
         />
       )}
-    </div>
+    </main>
   );
 }
