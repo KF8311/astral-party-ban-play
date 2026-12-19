@@ -1,15 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Character, SeriesState } from "../types/draft";
 import { canSelect } from "../engine/draftEngine";
-
-const characterImages = import.meta.glob("../img/characters/*.png", {
-  eager: true,
-  import: "default",
-}) as Record<string, string>;
-
-function getCharacterImage(code: number): string | undefined {
-  return characterImages[`../img/characters/${code}.png`];
-}
+import { getCharacterImage } from "../utils/characterImages";
 
 interface CharacterPoolProps {
   characters: Character[];
@@ -23,6 +15,13 @@ export function CharacterPool({
   onSelect,
 }: CharacterPoolProps) {
   const [query, setQuery] = useState("");
+
+  const nameByCode = useMemo(
+    () => new Map(characters.map((c) => [c.code, c.name])),
+    [characters]
+  );
+
+  const getName = (code: number) => nameByCode.get(code) ?? `Unknown (${code})`;
 
   const filtered = characters.filter(
     (c) =>
@@ -58,38 +57,36 @@ export function CharacterPool({
           const check = canSelect(state, char.code);
           const wasPrevBanned = state.previousGameBans.includes(char.code);
           const imgSrc = getCharacterImage(char.code);
+          const name = getName(char.code);
 
           return (
-            <div
+            <button
               key={char.code}
+              disabled={!check.ok}
+              title={check.reason ?? `${char.code} - ${name}`}
+              onClick={() => onSelect(char.code)}
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: 4,
+                gap: 6,
+                padding: "8px",
+                borderRadius: 6,
+                border: wasPrevBanned ? "2px dashed #d97706" : "1px solid #94a3b8",
+                background: check.ok ? "#ffffff" : "#e2e8f0",
+                color: check.ok ? "#0f172a" : "#64748b",
+                cursor: check.ok ? "pointer" : "not-allowed",
+                textAlign: "left",
               }}
             >
-              <button
-                disabled={!check.ok}
-                title={check.reason ?? `${char.code} - ${char.name}`}
-                onClick={() => onSelect(char.code)}
-                style={{
-                  padding: "10px 8px",
-                  borderRadius: 6,
-                  border: wasPrevBanned ? "2px dashed #d97706" : "1px solid #94a3b8",
-                  background: check.ok ? "#ffffff" : "#e2e8f0",
-                  color: check.ok ? "#0f172a" : "#64748b",
-                  cursor: check.ok ? "pointer" : "not-allowed",
-                  textAlign: "left",
-                }}
-              >
+              <div>
                 <div style={{ fontSize: 11, opacity: 0.7 }}>{char.code}</div>
-                <div style={{ fontWeight: 600 }}>{char.name}</div>
-              </button>
+                <div style={{ fontWeight: 600 }}>{name}</div>
+              </div>
 
               {imgSrc && (
                 <img
                   src={imgSrc}
-                  alt={char.name}
+                  alt={name}
                   style={{
                     width: "100%",
                     aspectRatio: "1 / 1",
@@ -103,7 +100,7 @@ export function CharacterPool({
                   }}
                 />
               )}
-            </div>
+            </button>
           );
         })}
       </div>
