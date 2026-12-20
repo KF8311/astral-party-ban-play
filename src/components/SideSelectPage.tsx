@@ -2,11 +2,16 @@ import { useState } from "react";
 import type { Team } from "../types/draft";
 
 interface SideSelectPageProps {
-  onConfirm: (role: Team) => void;
+  onConfirm: (role: Team, teamName: string) => void;
 }
 
 export function SideSelectPage({ onConfirm }: SideSelectPageProps) {
   const [selected, setSelected] = useState<Team>("blue");
+  const [teamName, setTeamName] = useState("");
+
+  const trimmedName = teamName.trim();
+  const displayName =
+    trimmedName || (selected === "blue" ? "Blue Team" : "Red Team");
 
   return (
     <section className="mx-auto max-w-md px-4 py-12 text-center">
@@ -40,12 +45,30 @@ export function SideSelectPage({ onConfirm }: SideSelectPageProps) {
         </button>
       </div>
 
+      <div className="mb-6 text-left">
+        <label
+          htmlFor="team-name"
+          className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+        >
+          Team Name
+        </label>
+        <input
+          id="team-name"
+          type="text"
+          value={teamName}
+          onChange={(e) => setTeamName(e.target.value)}
+          placeholder={selected === "blue" ? "Blue Team" : "Red Team"}
+          maxLength={24}
+          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-slate-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        />
+      </div>
+
       <button
         type="button"
-        onClick={() => onConfirm(selected)}
+        onClick={() => onConfirm(selected, displayName)}
         className="w-full cursor-pointer rounded-md bg-slate-800 px-6 py-3 font-semibold text-slate-50 hover:bg-slate-700"
       >
-        Enter as {selected === "blue" ? "Blue" : "Red"}
+        Enter as {displayName}
       </button>
     </section>
   );

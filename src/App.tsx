@@ -17,7 +17,12 @@ import { LiveView } from "./components/LiveView";
 
 const STORAGE_KEY = "astral-party-bp-series";
 const TEAM_STORAGE_KEY = "astral-party-my-team";
+const TEAM_NAMES_KEY = "astral-party-team-names";
 const DEFAULT_MAPS: [string, string, string] = ["Map 1", "Map 2", "Map 3"];
+const DEFAULT_TEAM_NAMES: Record<Team, string> = {
+  blue: "Blue Team",
+  red: "Red Team",
+};
 const characters = charactersData as Character[];
 
 function loadInitialState(): SeriesState {
@@ -35,9 +40,21 @@ function loadInitialTeam(): Team | null {
   return saved === "blue" || saved === "red" ? saved : null;
 }
 
+function loadInitialTeamNames(): Record<Team, string> {
+  try {
+    const saved = localStorage.getItem(TEAM_NAMES_KEY);
+    if (saved) return JSON.parse(saved) as Record<Team, string>;
+  } catch {
+    // ignore corrupt storage
+  }
+  return DEFAULT_TEAM_NAMES;
+}
+
 export default function App() {
   const [state, setState] = useState<SeriesState>(loadInitialState);
   const [myTeam, setMyTeam] = useState<Team | null>(loadInitialTeam);
+  const [teamNames, setTeamNames] =
+    useState<Record<Team, string>>(loadInitialTeamNames);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -62,6 +79,18 @@ export default function App() {
           setState(createSeriesState("test-bo3", DEFAULT_MAPS));
         }
       }
+
+      if (e.key === TEAM_NAMES_KEY) {
+        if (e.newValue) {
+          try {
+            setTeamNames(JSON.parse(e.newValue) as Record<Team, string>);
+          } catch {
+            // ignore corrupt storage
+          }
+        } else {
+          setTeamNames(DEFAULT_TEAM_NAMES);
+        }
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -77,6 +106,15 @@ export default function App() {
   const draftComplete = currentStep === null;
   const isMyTurn = currentStep !== null && currentStep.team === myTeam;
 
+  const handleConfirmTeam = (role: Team, name: string) => {
+    setMyTeam(role);
+    setTeamNames((prev) => {
+      const next = { ...prev, [role]: name };
+      localStorage.setItem(TEAM_NAMES_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
   const handleSelect = (code: number) => {
     if (!isMyTurn) return;
     setState((prev) => applyAction(prev, code));
@@ -89,8 +127,10 @@ export default function App() {
 
   const handleResetSeries = () => {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(TEAM_NAMES_KEY);
     sessionStorage.removeItem(TEAM_STORAGE_KEY);
     setMyTeam(null);
+    setTeamNames(DEFAULT_TEAM_NAMES);
     setState(createSeriesState("test-bo3", DEFAULT_MAPS));
   };
 
@@ -157,12 +197,13 @@ export default function App() {
 
   if (isLiveView) {
     return (
-      <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <main className="w-full box-border bg-white p-2 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <LiveView
           game={game}
           blueScore={blueScore}
           redScore={redScore}
           characterMap={characterMap}
+          teamNames={teamNames}
         />
       </main>
     );
@@ -171,7 +212,7 @@ export default function App() {
   if (!myTeam) {
     return (
       <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <SideSelectPage onConfirm={setMyTeam} />
+        <SideSelectPage onConfirm={handleConfirmTeam} />
       </main>
     );
   }
@@ -233,13 +274,13 @@ export default function App() {
                 className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 onClick={() => handleNextGame("blue")}
               >
-                Blue Wins → Next Game
+                {teamNames.blue} Wins → Next Game
               </button>
               <button
                 className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                 onClick={() => handleNextGame("red")}
               >
-                Red Wins → Next Game
+                {teamNames.red} Wins → Next Game
               </button>
               <button
                 className="rounded-md bg-slate-600 px-4 py-2 font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600"
@@ -254,7 +295,7 @@ export default function App() {
         <>
           {!isMyTurn && currentStep && (
             <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-              Waiting for {currentStep.team.toUpperCase()} team to{" "}
+              Waiting for {teamNames[currentStep.team]} to{" "}
               {currentStep.phase.toLowerCase()}...
             </div>
           )}
