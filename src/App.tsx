@@ -113,6 +113,22 @@ export default function App() {
     setState((prev) => startNextGame(prev, winner, nextMap));
   };
 
+  const handleReorderPicks = (team: Team, orderedCodes: number[]) => {
+  if (myTeam && myTeam !== team) return;
+  setState((prev) => {
+    const current = getCurrentGame(prev);
+    const updatedGame = {
+      ...current,
+      picks: { ...current.picks, [team]: orderedCodes },
+      turnOrder: { ...current.turnOrder, [team]: orderedCodes },
+    };
+    return {
+      ...prev,
+      games: prev.games.map((g) => (g.game === current.game ? updatedGame : g)),
+    };
+  });
+};
+
   if (!myTeam) {
     return (
       <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -150,6 +166,7 @@ export default function App() {
         characterMap={characterMap}
         previousGameBans={state.previousGameBans}
         myTeam={myTeam}
+        onReorderPicks={handleReorderPicks}
       />
 
       {draftComplete ? (
