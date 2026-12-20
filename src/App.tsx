@@ -13,6 +13,7 @@ import { DraftBoard } from "./components/DraftBoard";
 import { CharacterPool } from "./components/CharacterPool";
 import { TurnOrder } from "./components/TurnOrder";
 import { SideSelectPage } from "./components/SideSelectPage";
+import { LiveView } from "./components/LiveView";
 
 const STORAGE_KEY = "astral-party-bp-series";
 const TEAM_STORAGE_KEY = "astral-party-my-team";
@@ -107,27 +108,65 @@ export default function App() {
     });
   };
 
+  const handleReorderPicks = (team: Team, orderedCodes: number[]) => {
+    if (myTeam && myTeam !== team) return;
+    setState((prev) => {
+      const current = getCurrentGame(prev);
+      const updatedGame = {
+        ...current,
+        picks: { ...current.picks, [team]: orderedCodes },
+        turnOrder: { ...current.turnOrder, [team]: orderedCodes },
+      };
+      return {
+        ...prev,
+        games: prev.games.map((g) => (g.game === current.game ? updatedGame : g)),
+      };
+    });
+  };
+
   const handleNextGame = (winner: Team) => {
     if (state.currentGame >= state.bestOf) return;
     const nextMap = DEFAULT_MAPS[state.currentGame];
     setState((prev) => startNextGame(prev, winner, nextMap));
   };
 
-  const handleReorderPicks = (team: Team, orderedCodes: number[]) => {
-  if (myTeam && myTeam !== team) return;
-  setState((prev) => {
-    const current = getCurrentGame(prev);
-    const updatedGame = {
-      ...current,
-      picks: { ...current.picks, [team]: orderedCodes },
-      turnOrder: { ...current.turnOrder, [team]: orderedCodes },
-    };
-    return {
-      ...prev,
-      games: prev.games.map((g) => (g.game === current.game ? updatedGame : g)),
-    };
-  });
-};
+  const popLive = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", "live");
+    url.searchParams.delete("team");
+
+    const features = [
+      "popup=yes",
+      "width=1280",
+      "height=720",
+      "left=100",
+      "top=100",
+      "resizable=yes",
+      "scrollbars=yes",
+    ].join(",");
+
+    const popup = window.open(url.toString(), "astral-party-live", features);
+    popup?.focus();
+  };
+
+  const blueScore = state.games.filter((g) => g.winner === "blue").length;
+  const redScore = state.games.filter((g) => g.winner === "red").length;
+
+  const isLiveView =
+    new URLSearchParams(window.location.search).get("view") === "live";
+
+  if (isLiveView) {
+    return (
+      <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <LiveView
+          game={game}
+          blueScore={blueScore}
+          redScore={redScore}
+          characterMap={characterMap}
+        />
+      </main>
+    );
+  }
 
   if (!myTeam) {
     return (
@@ -201,6 +240,12 @@ export default function App() {
                 onClick={() => handleNextGame("red")}
               >
                 Red Wins → Next Game
+              </button>
+              <button
+                className="rounded-md bg-slate-600 px-4 py-2 font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600"
+                onClick={popLive}
+              >
+                Live!
               </button>
             </div>
           )}
