@@ -12,8 +12,10 @@ import {
 import { DraftBoard } from "./components/DraftBoard";
 import { CharacterPool } from "./components/CharacterPool";
 import { TurnOrder } from "./components/TurnOrder";
+import { SideSelectPage } from "./components/SideSelectPage";
 
 const STORAGE_KEY = "astral-party-bp-series";
+const TEAM_STORAGE_KEY = "astral-party-my-team";
 const DEFAULT_MAPS: [string, string, string] = ["Map 1", "Map 2", "Map 3"];
 const characters = charactersData as Character[];
 
@@ -27,12 +29,42 @@ function loadInitialState(): SeriesState {
   return createSeriesState("test-bo3", DEFAULT_MAPS);
 }
 
+function loadInitialTeam(): Team | null {
+  const saved = sessionStorage.getItem(TEAM_STORAGE_KEY);
+  return saved === "blue" || saved === "red" ? saved : null;
+}
+
 export default function App() {
   const [state, setState] = useState<SeriesState>(loadInitialState);
+  const [myTeam, setMyTeam] = useState<Team | null>(loadInitialTeam);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  useEffect(() => {
+    if (myTeam) sessionStorage.setItem(TEAM_STORAGE_KEY, myTeam);
+    else sessionStorage.removeItem(TEAM_STORAGE_KEY);
+  }, [myTeam]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        if (e.newValue) {
+          try {
+            setState(JSON.parse(e.newValue) as SeriesState);
+          } catch {
+            // ignore corrupt storage
+          }
+        } else {
+          // Another tab called Reset Series
+          setState(createSeriesState("test-bo3", DEFAULT_MAPS));
+        }
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const characterMap = useMemo(
     () => new Map(characters.map((c) => [c.code, c])),
@@ -42,17 +74,22 @@ export default function App() {
   const game = getCurrentGame(state);
   const currentStep = getCurrentStep(state);
   const draftComplete = currentStep === null;
+  const isMyTurn = currentStep !== null && currentStep.team === myTeam;
 
   const handleSelect = (code: number) => {
+    if (!isMyTurn) return;
     setState((prev) => applyAction(prev, code));
   };
 
   const handleUndo = () => {
+    if (!isMyTurn) return;
     setState((prev) => undoLastAction(prev));
   };
 
   const handleResetSeries = () => {
     localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(TEAM_STORAGE_KEY);
+    setMyTeam(null);
     setState(createSeriesState("test-bo3", DEFAULT_MAPS));
   };
 
@@ -76,6 +113,14 @@ export default function App() {
     setState((prev) => startNextGame(prev, winner, nextMap));
   };
 
+  if (!myTeam) {
+    return (
+      <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <SideSelectPage onConfirm={setMyTeam} />
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -86,7 +131,7 @@ export default function App() {
           <button
             className="rounded-md bg-slate-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
             onClick={handleUndo}
-            disabled={game.stepIndex === 0}
+            disabled={game.stepIndex === 0 || !isMyTurn}
           >
             Undo
           </button>
@@ -104,6 +149,7 @@ export default function App() {
         currentStep={currentStep}
         characterMap={characterMap}
         previousGameBans={state.previousGameBans}
+        myTeam={myTeam}
       />
 
       {draftComplete ? (
@@ -143,11 +189,20 @@ export default function App() {
           )}
         </div>
       ) : (
-        <CharacterPool
-          characters={characters}
-          state={state}
-          onSelect={handleSelect}
-        />
+        <>
+          {!isMyTurn && currentStep && (
+            <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              Waiting for {currentStep.team.toUpperCase()} team to{" "}
+              {currentStep.phase.toLowerCase()}...
+            </div>
+          )}
+          <CharacterPool
+            characters={characters}
+            state={state}
+            locked={!isMyTurn}
+            onSelect={handleSelect}
+          />
+        </>
       )}
     </main>
   );

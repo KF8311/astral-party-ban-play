@@ -6,12 +6,14 @@ import { getCharacterImage } from "../utils/characterImages";
 interface CharacterPoolProps {
   characters: Character[];
   state: SeriesState;
+  locked?: boolean;
   onSelect: (code: number) => void;
 }
 
 export function CharacterPool({
   characters,
   state,
+  locked = false,
   onSelect,
 }: CharacterPoolProps) {
   const [query, setQuery] = useState("");
@@ -42,6 +44,7 @@ export function CharacterPool({
       <div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-2">
         {filtered.map((char) => {
           const check = canSelect(state, char.code);
+          const disabled = locked || !check.ok;
           const wasPrevBanned = state.previousGameBans.includes(char.code);
           const imgSrc = getCharacterImage(char.code);
           const name = getName(char.code);
@@ -49,13 +52,19 @@ export function CharacterPool({
           return (
             <button
               key={char.code}
-              disabled={!check.ok}
-              title={check.reason ?? `${char.code} - ${name}`}
+              disabled={disabled}
+              title={
+                locked
+                  ? "Not your team's turn"
+                  : (check.reason ?? `${char.code} - ${name}`)
+              }
               onClick={() => onSelect(char.code)}
               className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                wasPrevBanned ? "border-2 border-dashed border-amber-600" : "border border-slate-400"
+                wasPrevBanned
+                  ? "border-2 border-dashed border-amber-600"
+                  : "border border-slate-400"
               } ${
-                check.ok
+                !disabled
                   ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                   : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
               }`}
@@ -70,7 +79,7 @@ export function CharacterPool({
                   src={imgSrc}
                   alt={name}
                   className={`aspect-square w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${
-                    check.ok ? "" : " opacity-[0.45]"
+                    !disabled ? "" : " opacity-[0.45]"
                   }`}
                   onError={(e) => {
                     e.currentTarget.style.display = "none";

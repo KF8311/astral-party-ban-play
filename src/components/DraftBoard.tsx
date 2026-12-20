@@ -6,6 +6,7 @@ interface DraftBoardProps {
   currentStep: DraftStep | null;
   characterMap: Map<number, Character>;
   previousGameBans: number[];
+  myTeam?: "blue" | "red";
 }
 
 export function DraftBoard({
@@ -68,7 +69,7 @@ export function DraftBoard({
                 )}
               </div>
             )}
-            <div className="mt-0.5 break-words text-[28px] font-semibold leading-[1.2]">
+            <div className="mt-0.5 wrap-break-word text-[20px] font-semibold leading-[1.2]">
               {name}
             </div>
           </div>
