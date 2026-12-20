@@ -7,7 +7,7 @@ interface DraftBoardProps {
   currentStep: DraftStep | null;
   characterMap: Map<number, Character>;
   previousGameBans: number[];
-  myTeam?: "blue" | "red";
+  myTeam?: "blue" | "red" | "spectator";
   onReorderPicks?: (team: "blue" | "red", orderedCodes: number[]) => void;
 }
 

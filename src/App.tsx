@@ -1,207 +1,331 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import charactersData from "./data/characters.json";
 import type { Character, SeriesState, Team } from "./types/draft";
-import {
-  applyAction,
-  createSeriesState,
-  getCurrentGame,
-  getCurrentStep,
-  startNextGame,
-  undoLastAction,
-} from "./engine/draftEngine";
+import type { RoomAccess, RoomEvent, RoomServerMessage } from "./types/room";
+import { getCurrentGame, getCurrentStep } from "./engine/draftEngine";
 import { DraftBoard } from "./components/DraftBoard";
 import { CharacterPool } from "./components/CharacterPool";
 import { TurnOrder } from "./components/TurnOrder";
 import { SideSelectPage } from "./components/SideSelectPage";
 import { LiveView } from "./components/LiveView";
 
-const STORAGE_KEY = "astral-party-bp-series";
-const TEAM_STORAGE_KEY = "astral-party-my-team";
-const TEAM_NAMES_KEY = "astral-party-team-names";
-const DEFAULT_MAPS: [string, string, string] = ["Map 1", "Map 2", "Map 3"];
+const ACCESS_STORAGE_KEY = "astral-party-room-access";
 const DEFAULT_TEAM_NAMES: Record<Team, string> = {
   blue: "Blue Team",
   red: "Red Team",
 };
 const characters = charactersData as Character[];
 
-function loadInitialState(): SeriesState {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) return JSON.parse(saved) as SeriesState;
-  } catch {
-    // ignore corrupt storage
-  }
-  return createSeriesState("test-bo3", DEFAULT_MAPS);
+interface CreatedRoom {
+  roomId: string;
+  tokens: Record<Team, string>;
+  state: SeriesState;
+  teamNames: Record<Team, string>;
 }
 
-function loadInitialTeam(): Team | null {
-  const saved = sessionStorage.getItem(TEAM_STORAGE_KEY);
-  return saved === "blue" || saved === "red" ? saved : null;
+function saveAccess(access: RoomAccess) {
+  sessionStorage.setItem(ACCESS_STORAGE_KEY, JSON.stringify(access));
 }
 
-function loadInitialTeamNames(): Record<Team, string> {
-  try {
-    const saved = localStorage.getItem(TEAM_NAMES_KEY);
-    if (saved) return JSON.parse(saved) as Record<Team, string>;
-  } catch {
-    // ignore corrupt storage
+function loadInitialAccess(): RoomAccess | null {
+  const url = new URL(window.location.href);
+  const roomId = url.searchParams.get("room");
+  if (url.searchParams.get("view") === "live") {
+    return { roomId: roomId ?? "", liveView: true, viewOnly: true };
   }
-  return DEFAULT_TEAM_NAMES;
+
+  const token =
+    new URLSearchParams(url.hash.slice(1)).get("token") ??
+    url.searchParams.get("token");
+  if (roomId) {
+    if (!token) return { roomId, liveView: false, viewOnly: true };
+    const access = { roomId, teamToken: token, liveView: false, viewOnly: false };
+    saveAccess(access);
+    return access;
+  }
+
+  try {
+    const saved = sessionStorage.getItem(ACCESS_STORAGE_KEY);
+    if (saved) return JSON.parse(saved) as RoomAccess;
+  } catch {
+    sessionStorage.removeItem(ACCESS_STORAGE_KEY);
+  }
+  return null;
+}
+
+function createRoomLink(roomId: string, token: string) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("room", roomId);
+  url.hash = new URLSearchParams({ token }).toString();
+  return url.toString();
+}
+
+function createLiveLink(roomId: string) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("view", "live");
+  url.searchParams.set("room", roomId);
+  url.hash = "";
+  return url.toString();
+}
+
+function createReadOnlyLink(roomId: string) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("room", roomId);
+  url.hash = "";
+  return url.toString();
 }
 
 export default function App() {
-  const [state, setState] = useState<SeriesState>(loadInitialState);
-  const [myTeam, setMyTeam] = useState<Team | null>(loadInitialTeam);
+  const [access, setAccess] = useState<RoomAccess | null>(loadInitialAccess);
+  const [state, setState] = useState<SeriesState | null>(null);
+  const [role, setRole] = useState<Team | "spectator" | null>(null);
   const [teamNames, setTeamNames] =
-    useState<Record<Team, string>>(loadInitialTeamNames);
+    useState<Record<Team, string>>(DEFAULT_TEAM_NAMES);
+  const [teamNameDraft, setTeamNameDraft] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const teamNameDirty = useRef(false);
+  const teamNameDraftValue = useRef("");
+  const invalidAccess =
+    access !== null &&
+    (!access.roomId ||
+      (!access.liveView && !access.viewOnly && !access.teamToken));
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    if (!access || invalidAccess) return;
 
-  useEffect(() => {
-    if (myTeam) sessionStorage.setItem(TEAM_STORAGE_KEY, myTeam);
-    else sessionStorage.removeItem(TEAM_STORAGE_KEY);
-  }, [myTeam]);
+    let disposed = false;
+    let reconnectTimer: number | undefined;
+    let socket: WebSocket;
 
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) {
-        if (e.newValue) {
-          try {
-            setState(JSON.parse(e.newValue) as SeriesState);
-          } catch {
-            // ignore corrupt storage
-          }
-        } else {
-          // Another tab called Reset Series
-          setState(createSeriesState("test-bo3", DEFAULT_MAPS));
-        }
+    const connect = () => {
+      const url = new URL("/ws", window.location.href);
+      url.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      url.searchParams.set("room", access.roomId);
+      if (access.liveView) {
+        url.searchParams.set("view", "live");
+      } else if (access.viewOnly) {
+        url.searchParams.set("view", "board");
+      } else if (access.teamToken) {
+        url.searchParams.set("token", access.teamToken);
       }
 
-      if (e.key === TEAM_NAMES_KEY) {
-        if (e.newValue) {
-          try {
-            setTeamNames(JSON.parse(e.newValue) as Record<Team, string>);
-          } catch {
-            // ignore corrupt storage
+      socket = new WebSocket(url);
+      socketRef.current = socket;
+      socket.addEventListener("open", () => {
+        if (!disposed) setConnected(true);
+      });
+      socket.addEventListener("message", (event) => {
+        try {
+          const message = JSON.parse(String(event.data)) as RoomServerMessage;
+          if (message.type === "snapshot") {
+            setState(message.state);
+            setTeamNames(message.teamNames);
+            setRole(message.role);
+            if (message.role === "spectator") {
+              setTeamNameDraft("");
+              teamNameDraftValue.current = "";
+              teamNameDirty.current = false;
+            } else {
+              const serverName = message.teamNames[message.role];
+              if (!teamNameDirty.current || serverName === teamNameDraftValue.current) {
+                setTeamNameDraft(serverName);
+                teamNameDraftValue.current = serverName;
+                teamNameDirty.current = false;
+              }
+            }
+            setConnectionError(null);
+          } else if (message.type === "error") {
+            setConnectionError(message.message);
           }
-        } else {
-          setTeamNames(DEFAULT_TEAM_NAMES);
+        } catch {
+          setConnectionError("Received an invalid response from the room server.");
         }
-      }
+      });
+      socket.addEventListener("close", (event) => {
+        if (disposed) return;
+        setConnected(false);
+        if (event.code === 4002) {
+          setConnectionError(
+            "This team already has an active connection. Close the other tab or device and retry."
+          );
+          return;
+        }
+        reconnectTimer = window.setTimeout(connect, 1000);
+      });
+      socket.addEventListener("error", () => {
+        setConnectionError("Could not connect to the room server.");
+      });
     };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+
+    connect();
+    return () => {
+      disposed = true;
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      socket?.close();
+      socketRef.current = null;
+    };
+  }, [access, invalidAccess]);
 
   const characterMap = useMemo(
-    () => new Map(characters.map((c) => [c.code, c])),
+    () => new Map(characters.map((character) => [character.code, character])),
     []
   );
+  const game = state ? getCurrentGame(state) : null;
+  const currentStep = state ? getCurrentStep(state) : null;
+  const isMyTurn =
+    role !== null &&
+    role !== "spectator" &&
+    currentStep !== null &&
+    currentStep.team === role;
 
-  const game = getCurrentGame(state);
-  const currentStep = getCurrentStep(state);
-  const draftComplete = currentStep === null;
-  const isMyTurn = currentStep !== null && currentStep.team === myTeam;
-
-  const handleConfirmTeam = (role: Team, name: string) => {
-    setMyTeam(role);
-    setTeamNames((prev) => {
-      const next = { ...prev, [role]: name };
-      localStorage.setItem(TEAM_NAMES_KEY, JSON.stringify(next));
-      return next;
-    });
+  const sendEvent = (event: RoomEvent) => {
+    const socket = socketRef.current;
+    if (
+      !access?.teamToken ||
+      !socket ||
+      socket.readyState !== WebSocket.OPEN
+    ) {
+      setConnectionError("Not connected to the room; the action was not sent.");
+      return;
+    }
+    socket.send(
+      JSON.stringify({ ...event, teamToken: access.teamToken })
+    );
   };
 
-  const handleSelect = (code: number) => {
-    if (!isMyTurn) return;
-    setState((prev) => applyAction(prev, code));
+  const handleCreateRoom = async (blueName: string) => {
+    setCreating(true);
+    setConnectionError(null);
+    try {
+      const response = await fetch("/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ blueName }),
+      });
+      const result = (await response.json().catch(() => null)) as
+        | CreatedRoom
+        | { error?: string }
+        | null;
+      if (!response.ok || !result || !("tokens" in result)) {
+        throw new Error(
+          result && "error" in result && result.error
+            ? result.error
+            : "The room backend returned an invalid response. Restart the app with `bun run dev` to start both services."
+        );
+      }
+
+      const nextAccess: RoomAccess = {
+        roomId: result.roomId,
+        teamToken: result.tokens.blue,
+        shareTokens: result.tokens,
+        liveView: false,
+        viewOnly: false,
+      };
+      saveAccess(nextAccess);
+      setState(result.state);
+      setTeamNames(result.teamNames);
+      setAccess(nextAccess);
+    } catch (error) {
+      setConnectionError(
+        error instanceof Error ? error.message : "Could not create the room."
+      );
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleUndo = () => {
-    if (!isMyTurn) return;
-    setState((prev) => undoLastAction(prev));
+    if (isMyTurn) sendEvent({ type: "undo" });
   };
 
   const handleResetSeries = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(TEAM_NAMES_KEY);
-    sessionStorage.removeItem(TEAM_STORAGE_KEY);
-    setMyTeam(null);
-    setTeamNames(DEFAULT_TEAM_NAMES);
-    setState(createSeriesState("test-bo3", DEFAULT_MAPS));
+    if (role === "blue") sendEvent({ type: "reset" });
+  };
+
+  const handleSelect = (code: number) => {
+    if (isMyTurn) sendEvent({ type: "action", code });
   };
 
   const handleTurnOrder = (team: Team, orderedCodes: number[]) => {
-    setState((prev) => {
-      const current = getCurrentGame(prev);
-      const updatedGame = {
-        ...current,
-        turnOrder: { ...current.turnOrder, [team]: orderedCodes },
-      };
-      return {
-        ...prev,
-        games: prev.games.map((g) => (g.game === current.game ? updatedGame : g)),
-      };
-    });
+    if (role === team) {
+      sendEvent({ type: "turnOrder", team, orderedCodes });
+    }
   };
 
   const handleReorderPicks = (team: Team, orderedCodes: number[]) => {
-    if (myTeam && myTeam !== team) return;
-    setState((prev) => {
-      const current = getCurrentGame(prev);
-      const updatedGame = {
-        ...current,
-        picks: { ...current.picks, [team]: orderedCodes },
-        turnOrder: { ...current.turnOrder, [team]: orderedCodes },
-      };
-      return {
-        ...prev,
-        games: prev.games.map((g) => (g.game === current.game ? updatedGame : g)),
-      };
-    });
+    if (role === team) {
+      sendEvent({ type: "reorderPicks", team, orderedCodes });
+    }
   };
 
   const handleNextGame = (winner: Team) => {
-    if (state.currentGame >= state.bestOf) return;
-    const nextMap = DEFAULT_MAPS[state.currentGame];
-    setState((prev) => startNextGame(prev, winner, nextMap));
+    if (state && role !== null && role !== "spectator") {
+      sendEvent({ type: "nextGame", winner });
+    }
+  };
+
+  const handleTeamNameBlur = () => {
+    if (role !== null && role !== "spectator") {
+      const name = teamNameDraft.trim();
+      if (!name) {
+        setTeamNameDraft(teamNames[role]);
+        teamNameDraftValue.current = teamNames[role];
+        teamNameDirty.current = false;
+        return;
+      }
+      setTeamNameDraft(name);
+      teamNameDraftValue.current = name;
+      sendEvent({ type: "setTeamName", name });
+    }
   };
 
   const popLive = () => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("view", "live");
-    url.searchParams.delete("team");
-
-    const features = [
-      "popup=yes",
-      "width=1280",
-      "height=720",
-      "left=100",
-      "top=100",
-      "resizable=yes",
-      "scrollbars=yes",
-    ].join(",");
-
-    const popup = window.open(url.toString(), "astral-party-live", features);
+    if (!access?.roomId) return;
+    const popup = window.open(
+      createLiveLink(access.roomId),
+      "astral-party-live",
+      [
+        "popup=yes",
+        "width=1280",
+        "height=720",
+        "left=100",
+        "top=100",
+        "resizable=yes",
+        "scrollbars=yes",
+      ].join(",")
+    );
     popup?.focus();
   };
 
-  const blueScore = state.games.filter((g) => g.winner === "blue").length;
-  const redScore = state.games.filter((g) => g.winner === "red").length;
+  if (invalidAccess) {
+    return (
+      <main className="min-h-screen bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <p role="alert">This room link is missing its room or team token.</p>
+      </main>
+    );
+  }
 
-  const isLiveView =
-    new URLSearchParams(window.location.search).get("view") === "live";
-
-  if (isLiveView) {
+  if (access?.liveView) {
+    if (!game || !state) {
+      return (
+        <main className="min-h-screen bg-white p-4 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+          <p role="status">{connected ? "Loading live draft..." : "Connecting to live draft..."}</p>
+          {connectionError && <p role="alert">{connectionError}</p>}
+        </main>
+      );
+    }
     return (
       <main className="w-full box-border bg-white p-2 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <LiveView
           game={game}
-          blueScore={blueScore}
-          redScore={redScore}
+          blueScore={state.games.filter((item) => item.winner === "blue").length}
+          redScore={state.games.filter((item) => item.winner === "red").length}
           characterMap={characterMap}
           teamNames={teamNames}
         />
@@ -209,13 +333,29 @@ export default function App() {
     );
   }
 
-  if (!myTeam) {
+  if (!access) {
     return (
       <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <SideSelectPage onConfirm={handleConfirmTeam} />
+        <SideSelectPage
+          onCreateRoom={handleCreateRoom}
+          creating={creating}
+          error={connectionError}
+        />
       </main>
     );
   }
+
+  if (!state || !game) {
+    return (
+      <main className="min-h-screen bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <p role="status">{connected ? "Loading room..." : "Connecting to room..."}</p>
+        {connectionError && <p role="alert">{connectionError}</p>}
+      </main>
+    );
+  }
+
+  const draftComplete = currentStep === null;
+  const shareTokens = access.shareTokens;
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -223,30 +363,122 @@ export default function App() {
         <h1 className="m-0 text-2xl font-bold tracking-tight sm:text-3xl">
           Astral Party BP Draft (BO3)
         </h1>
-        <div className="flex gap-2">
+        {role === "spectator" && (
+          <span className="rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            View-only draft board
+          </span>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {role && role !== "spectator" && (
+            <label className="flex items-center gap-2 text-sm">
+              <span className="sr-only">Your team name</span>
+              <input
+                value={teamNameDraft}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  teamNameDirty.current = true;
+                  teamNameDraftValue.current = name;
+                  setTeamNameDraft(name);
+                }}
+                onBlur={handleTeamNameBlur}
+                maxLength={24}
+                aria-label="Your team name"
+                className="w-36 rounded-md border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+              />
+            </label>
+          )}
+          {shareTokens && (
+            <details className="relative">
+              <summary className="cursor-pointer rounded-md bg-slate-600 px-3 py-2 text-sm font-medium text-white">
+                Share Room
+              </summary>
+              <div className="absolute right-0 z-10 mt-2 grid w-80 gap-2 rounded-md border border-slate-300 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                <label className="grid gap-1 text-xs font-medium">
+                  Draft board (view-only)
+                  <input
+                    readOnly
+                    value={createReadOnlyLink(access.roomId)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  Blue team link
+                  <input
+                    readOnly
+                    value={createRoomLink(access.roomId, shareTokens.blue)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  Red team link
+                  <input
+                    readOnly
+                    value={createRoomLink(access.roomId, shareTokens.red)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-medium">
+                  Live spectator link (public)
+                  <input
+                    readOnly
+                    value={createLiveLink(access.roomId)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </label>
+              </div>
+            </details>
+          )}
+          {role !== "spectator" && (
+            <button
+              className="rounded-md bg-slate-600 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
+              onClick={popLive}
+            >
+              Live!
+            </button>
+          )}
           <button
-            className="rounded-md bg-slate-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-slate-700 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             onClick={handleUndo}
             disabled={game.stepIndex === 0 || !isMyTurn}
           >
             Undo
           </button>
           <button
-            className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+            className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
             onClick={handleResetSeries}
+            disabled={role !== "blue"}
+            title={role !== "blue" ? "Only Blue can reset the series" : undefined}
           >
             Reset Series
           </button>
         </div>
       </header>
 
+      {!connected && (
+        <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          Reconnecting to room...
+        </div>
+      )}
+      {connectionError && (
+        <div
+          role="alert"
+          className="mb-3 rounded-md bg-red-100 p-3 text-center text-sm font-medium text-red-800 dark:bg-red-950 dark:text-red-300"
+        >
+          {connectionError}
+        </div>
+      )}
+
       <DraftBoard
         game={game}
         currentStep={currentStep}
         characterMap={characterMap}
         previousGameBans={state.previousGameBans}
-        myTeam={myTeam}
-        onReorderPicks={handleReorderPicks}
+        myTeam={role ?? undefined}
+        onReorderPicks={role === "blue" || role === "red" ? handleReorderPicks : undefined}
       />
 
       {draftComplete ? (
@@ -258,6 +490,7 @@ export default function App() {
               order={game.turnOrder.blue}
               characterMap={characterMap}
               onChangeOrder={handleTurnOrder}
+              readOnly={role === "spectator"}
             />
             <TurnOrder
               team="red"
@@ -265,35 +498,32 @@ export default function App() {
               order={game.turnOrder.red}
               characterMap={characterMap}
               onChangeOrder={handleTurnOrder}
+              readOnly={role === "spectator"}
             />
           </div>
 
-          {state.currentGame < state.bestOf && (
+          {state.currentGame < state.bestOf && role !== "spectator" && (
             <div className="mt-2 flex flex-wrap gap-3">
               <button
-                className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("blue")}
+                disabled={!role}
               >
                 {teamNames.blue} Wins → Next Game
               </button>
               <button
-                className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("red")}
+                disabled={!role}
               >
                 {teamNames.red} Wins → Next Game
-              </button>
-              <button
-                className="rounded-md bg-slate-600 px-4 py-2 font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-600"
-                onClick={popLive}
-              >
-                Live!
               </button>
             </div>
           )}
         </div>
       ) : (
         <>
-          {!isMyTurn && currentStep && (
+          {currentStep && !isMyTurn && (
             <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
               Waiting for {teamNames[currentStep.team]} to{" "}
               {currentStep.phase.toLowerCase()}...
@@ -302,7 +532,7 @@ export default function App() {
           <CharacterPool
             characters={characters}
             state={state}
-            locked={!isMyTurn}
+            locked={!isMyTurn || !connected}
             onSelect={handleSelect}
           />
         </>
