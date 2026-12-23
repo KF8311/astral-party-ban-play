@@ -1,0 +1,95 @@
+import { useMemo, useState } from "react";
+import type { Character, SeriesState } from "../types/draft";
+import { canSelect } from "../engine/draftEngine";
+import { getCharacterImage } from "../utils/characterImages";
+
+interface CharacterPoolProps {
+  characters: Character[];
+  state: SeriesState;
+  locked?: boolean;
+  onSelect: (code: number) => void;
+}
+
+export function CharacterPool({
+  characters,
+  state,
+  locked = false,
+  onSelect,
+}: CharacterPoolProps) {
+  const [query, setQuery] = useState("");
+
+  const nameByCode = useMemo(
+    () => new Map(characters.map((c) => [c.code, c.name])),
+    [characters]
+  );
+
+  const getName = (code: number) => nameByCode.get(code) ?? `Unknown (${code})`;
+
+  const filtered = characters.filter(
+    (c) =>
+      c.name.toLowerCase().includes(query.toLowerCase()) ||
+      String(c.code).includes(query)
+  );
+
+  return (
+    <section className="mt-4">
+      <input
+        type="text"
+        placeholder="Search by name or code (e.g. 101 or Mimi)..."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="mb-3 w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
+      />
+
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-2">
+        {filtered.map((char) => {
+          const check = canSelect(state, char.code);
+          const disabled = locked || !check.ok;
+          const wasPrevBanned = state.previousGameBans.includes(char.code);
+          const imgSrc = getCharacterImage(char.code);
+          const name = getName(char.code);
+
+          return (
+            <button
+              key={char.code}
+              disabled={disabled}
+              title={
+                locked
+                  ? "Not your team's turn"
+                  : (check.reason ?? `${char.code} - ${name}`)
+              }
+              onClick={() => onSelect(char.code)}
+              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                wasPrevBanned
+                  ? "border-2 border-dashed border-amber-600"
+                  : "border border-slate-400"
+              } ${
+                !disabled
+                  ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                  : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+              }`}
+            >
+              <div>
+                <div className="text-[11px] opacity-70">{char.code}</div>
+                <div className="font-semibold">{name}</div>
+              </div>
+
+              {imgSrc && (
+                <img
+                  src={imgSrc}
+                  alt={name}
+                  className={`aspect-square w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${
+                    !disabled ? "" : " opacity-[0.45]"
+                  }`}
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
