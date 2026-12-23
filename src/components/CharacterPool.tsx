@@ -20,13 +20,15 @@ export function CharacterPool({
   const [query, setQuery] = useState("");
   const { t } = useTranslation();
 
-  const nameByCode = useMemo(
+  const characterMap = useMemo(
     () => new Map(characters.map((c) => [c.code, c.name])),
     [characters]
   );
 
   const getName = (code: number) =>
-    nameByCode.get(code) ?? t("pool.unknown", { code });
+    t(`characters.${code}`, {
+      defaultValue: characterMap.get(code) ?? t("pool.unknown", { code }),
+    });
   const translateReason = (reason?: string) => {
     if (reason === "Draft is already complete.") return t("pool.complete");
     if (reason === "Already banned or picked this game.") return t("pool.used");
@@ -69,15 +71,13 @@ export function CharacterPool({
                   : (translateReason(check.reason) ?? `${char.code} - ${name}`)
               }
               onClick={() => onSelect(char.code)}
-              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                wasPrevBanned
+              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${wasPrevBanned
                   ? "border-2 border-dashed border-amber-600"
                   : "border border-slate-400"
-              } ${
-                !disabled
+                } ${!disabled
                   ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                   : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
-              }`}
+                }`}
             >
               <div>
                 <div className="text-[11px] opacity-70">{char.code}</div>
@@ -88,9 +88,8 @@ export function CharacterPool({
                 <img
                   src={imgSrc}
                   alt={name}
-                  className={`aspect-square w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${
-                    !disabled ? "" : " opacity-[0.45]"
-                  }`}
+                  className={`aspect-square w-full rounded-md border border-slate-400 object-cover dark:border-slate-600${!disabled ? "" : " opacity-[0.45]"
+                    }`}
                   onError={(e) => {
                     e.currentTarget.style.display = "none";
                   }}

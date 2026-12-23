@@ -19,7 +19,10 @@ export function TurnOrder({
   readOnly = false,
 }: TurnOrderProps) {
   const { t } = useTranslation();
-  const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
+  const getName = (code: number) =>
+    t(`characters.${code}`, {
+      defaultValue: characterMap.get(code)?.name ?? t("pool.unknown", { code }),
+    });
 
   const togglePick = (code: number) => {
     if (order.includes(code)) {
@@ -34,9 +37,8 @@ export function TurnOrder({
 
   return (
     <section
-      className={`rounded-lg border p-3 ${
-        team === "blue" ? "border-blue-600" : "border-red-600"
-      }`}
+      className={`rounded-lg border p-3 ${team === "blue" ? "border-blue-600" : "border-red-600"
+        }`}
     >
       <h2 className="mb-2 text-base font-semibold capitalize">
         {t("turnOrder.title", {
@@ -52,11 +54,10 @@ export function TurnOrder({
               key={code}
               disabled={readOnly}
               onClick={() => togglePick(code)}
-              className={`rounded-md border border-slate-400 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed ${
-                idx !== -1
-                  ? "bg-slate-900 text-white dark:bg-slate-700"
-                  : "bg-slate-50 text-slate-900 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-              }`}
+              className={`rounded-md border border-slate-400 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed ${idx !== -1
+                ? "bg-slate-900 text-white dark:bg-slate-700"
+                : "bg-slate-50 text-slate-900 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                }`}
             >
               {idx !== -1 ? `${idx + 1}. ` : ""}
               {getName(code)}

@@ -18,7 +18,10 @@ export function LiveView({
     teamNames,
 }: LiveViewProps) {
     const { t } = useTranslation();
-    const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
+    const getName = (code: number) =>
+        t(`characters.${code}`, {
+            defaultValue: characterMap.get(code)?.name ?? t("pool.unknown", { code }),
+        });
 
     const renderPicks = (codes: number[], prefix: string) => (
         <div className="flex flex-nowrap justify-center gap-2">

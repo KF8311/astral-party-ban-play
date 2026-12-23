@@ -30,7 +30,10 @@ export function DraftBoard({
     toIndex: number;
   } | null>(null);
 
-  const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
+  const getName = (code: number) =>
+    t(`characters.${code}`, {
+      defaultValue: characterMap.get(code)?.name ?? t("pool.unknown", { code }),
+    });
   const draftLabel = (value: string) => {
     const keyMap: Record<string, string> = {
       "Ban Phase 1": "draft.banPhase1",
@@ -122,9 +125,8 @@ export function DraftBoard({
                 setDragState(null);
                 setDragOver(null);
               }}
-              className={`w-32 rounded-md text-center text-xs transition-transform ${
-                draggableRow ? "cursor-grab active:cursor-grabbing" : ""
-              } ${isOver ? "ring-2 ring-amber-400 scale-[1.03]" : ""}`}
+              className={`w-32 rounded-md text-center text-xs transition-transform ${draggableRow ? "cursor-grab active:cursor-grabbing" : ""
+                } ${isOver ? "ring-2 ring-amber-400 scale-[1.03]" : ""}`}
             >
               {imgSrc && (
                 <div className="relative aspect-square w-full">
@@ -179,10 +181,10 @@ export function DraftBoard({
         {t("draft.gameMap", { game: game.game, map: game.map })} |{" "}
         {currentStep
           ? t("draft.step", {
-              step: currentStep.step,
-              phase: draftLabel(currentStep.phase),
-              label: draftLabel(currentStep.label),
-            })
+            step: currentStep.step,
+            phase: draftLabel(currentStep.phase),
+            label: draftLabel(currentStep.label),
+          })
           : t("draft.complete")}
       </div>
 
@@ -196,11 +198,10 @@ export function DraftBoard({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Blue Side */}
         <div
-          className={`rounded-lg border-2 p-3 ${
-            currentStep?.team === "blue"
+          className={`rounded-lg border-2 p-3 ${currentStep?.team === "blue"
               ? "border-blue-600 ring-2 ring-blue-400"
               : "border-blue-600/50"
-          }`}
+            }`}
         >
           <h3 className="mb-2 font-semibold text-blue-600">
             {t("draft.blueTeam")} {myTeam === "blue" && t("draft.you")}
@@ -217,11 +218,10 @@ export function DraftBoard({
 
         {/* Red Side */}
         <div
-          className={`rounded-lg border-2 p-3 ${
-            currentStep?.team === "red"
+          className={`rounded-lg border-2 p-3 ${currentStep?.team === "red"
               ? "border-red-600 ring-2 ring-red-400"
               : "border-red-600/50"
-          }`}
+            }`}
         >
           <h3 className="mb-2 font-semibold text-red-600">
             {t("draft.redTeam")} {myTeam === "red" && t("draft.you")}
