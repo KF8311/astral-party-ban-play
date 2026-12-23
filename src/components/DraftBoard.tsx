@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Character, DraftStep, GameState } from "../types/draft";
 import { getCharacterImage } from "../utils/characterImages";
+import { useTranslation } from "react-i18next";
 
 interface DraftBoardProps {
   game: GameState;
@@ -19,6 +20,7 @@ export function DraftBoard({
   myTeam,
   onReorderPicks,
 }: DraftBoardProps) {
+  const { t } = useTranslation();
   const [dragState, setDragState] = useState<{
     team: "blue" | "red";
     fromIndex: number;
@@ -29,6 +31,29 @@ export function DraftBoard({
   } | null>(null);
 
   const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
+  const draftLabel = (value: string) => {
+    const keyMap: Record<string, string> = {
+      "Ban Phase 1": "draft.banPhase1",
+      "Pick Phase 1": "draft.pickPhase1",
+      "Ban Phase 2": "draft.banPhase2",
+      "Pick Phase 2": "draft.pickPhase2",
+      "Blue Ban 1": "draft.blueBan1",
+      "Red Ban 1": "draft.redBan1",
+      "Blue Ban 2": "draft.blueBan2",
+      "Red Ban 2": "draft.redBan2",
+      "Blue Pick 1": "draft.bluePick1",
+      "Red Pick 1": "draft.redPick1",
+      "Red Pick 2": "draft.redPick2",
+      "Blue Pick 2": "draft.bluePick2",
+      "Red Ban 3": "draft.redBan3",
+      "Blue Ban 3": "draft.blueBan3",
+      "Red Pick 3": "draft.redPick3",
+      "Blue Pick 3": "draft.bluePick3",
+      "Blue Pick 4": "draft.bluePick4",
+      "Red Pick 4": "draft.redPick4",
+    };
+    return keyMap[value] ? t(keyMap[value]) : value;
+  };
 
   const canDragTeam = (team: "blue" | "red") =>
     Boolean(onReorderPicks) && (!myTeam || myTeam === team);
@@ -151,15 +176,19 @@ export function DraftBoard({
   return (
     <section className="mb-5">
       <div className="mb-3 rounded-lg bg-slate-800 p-3 text-center font-semibold text-slate-50">
-        Game {game.game} — {game.map} |{" "}
+        {t("draft.gameMap", { game: game.game, map: game.map })} |{" "}
         {currentStep
-          ? `Step ${currentStep.step}/14: ${currentStep.phase} — ${currentStep.label}`
-          : "Draft Complete — Set Turn Order & Pick Winner"}
+          ? t("draft.step", {
+              step: currentStep.step,
+              phase: draftLabel(currentStep.phase),
+              label: draftLabel(currentStep.label),
+            })
+          : t("draft.complete")}
       </div>
 
       {previousGameBans.length > 0 && (
         <div className="mb-3 text-[13px] text-amber-700 dark:text-amber-400">
-          <strong>Previous Game Bans (Cannot ban this game, still pickable): </strong>
+          <strong>{t("draft.previousBans")}</strong>
           {previousGameBans.map((c) => `${getName(c)} (${c})`).join(", ")}
         </div>
       )}
@@ -174,14 +203,14 @@ export function DraftBoard({
           }`}
         >
           <h3 className="mb-2 font-semibold text-blue-600">
-            Blue Team {myTeam === "blue" && "(You)"}
+            {t("draft.blueTeam")} {myTeam === "blue" && t("draft.you")}
           </h3>
           <div className="mb-3">
-            <strong>Bans ({game.bans.blue.length}/3):</strong>
+            <strong>{t("draft.bans", { count: game.bans.blue.length })}</strong>
             {renderCharacterRow(game.bans.blue, "bb", { isBanned: true })}
           </div>
           <div>
-            <strong>Picks ({game.picks.blue.length}/4):</strong>
+            <strong>{t("draft.picks", { count: game.picks.blue.length })}</strong>
             {renderCharacterRow(game.picks.blue, "bp", { team: "blue" })}
           </div>
         </div>
@@ -195,14 +224,14 @@ export function DraftBoard({
           }`}
         >
           <h3 className="mb-2 font-semibold text-red-600">
-            Red Team {myTeam === "red" && "(You)"}
+            {t("draft.redTeam")} {myTeam === "red" && t("draft.you")}
           </h3>
           <div className="mb-3">
-            <strong>Bans ({game.bans.red.length}/3):</strong>
+            <strong>{t("draft.bans", { count: game.bans.red.length })}</strong>
             {renderCharacterRow(game.bans.red, "rb", { isBanned: true })}
           </div>
           <div>
-            <strong>Picks ({game.picks.red.length}/4):</strong>
+            <strong>{t("draft.picks", { count: game.picks.red.length })}</strong>
             {renderCharacterRow(game.picks.red, "rp", { team: "red" })}
           </div>
         </div>

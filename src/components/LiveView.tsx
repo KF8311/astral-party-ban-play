@@ -1,5 +1,6 @@
 import type { Character, GameState, Team } from "../types/draft";
 import { getCharacterImage } from "../utils/characterImages";
+import { useTranslation } from "react-i18next";
 
 interface LiveViewProps {
     game: GameState;
@@ -16,6 +17,7 @@ export function LiveView({
     characterMap,
     teamNames,
 }: LiveViewProps) {
+    const { t } = useTranslation();
     const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
 
     const renderPicks = (codes: number[], prefix: string) => (
@@ -48,7 +50,7 @@ export function LiveView({
     return (
         <section className="flex w-full flex-col items-center gap-2">
             <div className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Game {game.game} — {game.map}
+                {t("live.gameMap", { game: game.game, map: game.map })}
             </div>
 
             <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
