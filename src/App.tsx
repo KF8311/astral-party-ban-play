@@ -102,7 +102,15 @@ function translateServerError(t: TFunction, message: string) {
 }
 
 export default function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+
+  const LANG_ORDER = ["en", "zh_tw", "zh_cn"] as const;
+  const LANG_LABELS: Record<string, string> = {
+    en: "EN",
+    zh_tw: "繁中",
+    zh_cn: "简中",
+  };
+
   const [access, setAccess] = useState<RoomAccess | null>(loadInitialAccess);
   const [state, setState] = useState<SeriesState | null>(null);
   const [role, setRole] = useState<Team | "spectator" | null>(null);
@@ -482,6 +490,18 @@ export default function App() {
           >
             {t("app.resetSeries")}
           </button>
+          <select
+            aria-label="Language"
+            value={i18n.resolvedLanguage ?? "en"}
+            onChange={(e) => void i18n.changeLanguage(e.target.value)}
+            className="rounded-md border border-slate-300 bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          >
+            {LANG_ORDER.map((lang) => (
+              <option key={lang} value={lang}>
+                {LANG_LABELS[lang]}
+              </option>
+            ))}
+          </select>
         </div>
       </header>
 
