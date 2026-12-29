@@ -298,6 +298,10 @@ export default function App() {
     if (role === "blue") sendEvent({ type: "reset" });
   };
 
+  const handleSwap = () => {
+    if (role === "blue") sendEvent({ type: "swap" });
+  };
+
   const handleSelect = (code: number) => {
     if (isMyTurn) sendEvent({ type: "action", code });
   };
@@ -497,14 +501,22 @@ export default function App() {
           >
             {t("app.undo")}
           </button>
-          <button
-            className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-            onClick={handleResetSeries}
-            disabled={role !== "blue"}
-            title={role !== "blue" ? t("app.resetOnlyBlue") : undefined}
-          >
-            {t("app.resetSeries")}
-          </button>
+          {role === "blue" && (
+            <>
+              <button
+                className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                onClick={handleSwap}
+              >
+                {t("app.swap")}
+              </button>
+              <button
+                className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                onClick={handleResetSeries}
+              >
+                {t("app.resetSeries")}
+              </button>
+            </>
+          )}
           <select
             aria-label="Language"
             value={i18n.resolvedLanguage ?? "en"}

@@ -173,6 +173,33 @@ export function undoLastAction(state: SeriesState): SeriesState {
   };
 }
 
+export function swapAllPicks(state: SeriesState): SeriesState {
+  const game = getCurrentGame(state);
+
+  if (game.picks.blue.length !== game.picks.red.length) {
+    throw new Error("Both teams must have the same number of picks to swap.");
+  }
+
+  const updatedGame: GameState = {
+    ...game,
+    picks: {
+      blue: [...game.picks.red],
+      red: [...game.picks.blue],
+    },
+    turnOrder: {
+      blue: [...game.turnOrder.red],
+      red: [...game.turnOrder.blue],
+    },
+  };
+
+  return {
+    ...state,
+    games: state.games.map((item) =>
+      item.game === game.game ? updatedGame : item
+    ),
+  };
+}
+
 export function setTurnOrder(
   state: SeriesState,
   team: Team,

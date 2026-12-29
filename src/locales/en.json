@@ -16,6 +16,7 @@
     "liveLink": "Live spectator link (public)",
     "live": "Live!",
     "undo": "Undo",
+    "swap": "Swap",
     "resetSeries": "Reset Series",
     "resetOnlyBlue": "Only Blue can reset the series",
     "reconnecting": "Reconnecting to room...",

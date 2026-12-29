@@ -19,6 +19,7 @@ import {
   normalizeSeriesState,
   setTurnOrder,
   startNextGame,
+  swapAllPicks,
   undoLastAction,
 } from "../src/engine/draftEngine.ts";
 import charactersData from "../src/data/characters.json";
@@ -219,6 +220,15 @@ function nextStateForEvent(
       }
       return {
         state: undoLastAction(room.state),
+        teamNames: room.teamNames,
+      };
+    }
+    case "swap": {
+      if (role !== "blue") {
+        throw new Error("Only Blue can swap picks.");
+      }
+      return {
+        state: swapAllPicks(room.state),
         teamNames: room.teamNames,
       };
     }

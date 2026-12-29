@@ -25,6 +25,7 @@ export type RoomServerMessage = RoomSnapshot | RoomError;
 export type RoomEvent =
   | { type: "action"; code: number }
   | { type: "undo" }
+  | { type: "swap" }
   | { type: "reorderPicks"; team: Team; orderedCodes: number[] }
   | { type: "turnOrder"; team: Team; orderedCodes: number[] }
   | { type: "nextGame"; winner: Team }
