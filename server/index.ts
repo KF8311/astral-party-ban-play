@@ -278,7 +278,17 @@ function nextStateForEvent(
         throw new Error("Finish the current draft before starting the next game.");
       }
       if (room.state.currentGame >= room.state.bestOf) {
-        throw new Error("The series is already complete.");
+        const game = getCurrentGame(room.state);
+        const finishedGame = { ...game, winner };
+        return {
+          state: {
+            ...room.state,
+            games: room.state.games.map((item) =>
+              item.game === game.game ? finishedGame : item
+            ),
+          },
+          teamNames: room.teamNames,
+        };
       }
       return {
         state: startNextGame(
@@ -294,8 +304,12 @@ function nextStateForEvent(
         throw new Error("Only the Blue team can reset the series.");
       }
       return {
-        state: createSeriesState(room.id, room.state.maps),
-        teamNames: DEFAULT_TEAM_NAMES,
+        state: createSeriesState(
+          room.id,
+          room.state.maps,
+          room.state.bestOf
+        ),
+        teamNames: room.teamNames,
       };
     }
     case "setTeamName": {
@@ -375,14 +389,35 @@ const server = createServer((request, response) => {
           isRecord(values) && typeof values.blueName === "string"
             ? values.blueName.trim()
             : DEFAULT_TEAM_NAMES.blue;
+        const redName =
+          isRecord(values) && typeof values.redName === "string"
+            ? values.redName.trim()
+            : DEFAULT_TEAM_NAMES.red;
         const selectedMaps = isRecord(values) ? values.maps : undefined;
+        const selectedBestOf = isRecord(values) ? values.bestOf : undefined;
         if (selectedMaps !== undefined && !isMapSelection(selectedMaps)) {
           response.writeHead(400, { "content-type": "application/json" });
           response.end(JSON.stringify({ error: "Select exactly three valid maps." }));
           return;
         }
+        if (
+          selectedBestOf !== undefined &&
+          selectedBestOf !== 1 &&
+          selectedBestOf !== 3
+        ) {
+          response.writeHead(400, { "content-type": "application/json" });
+          response.end(JSON.stringify({ error: "Series format must be best of 1 or 3." }));
+          return;
+        }
         const maps = selectedMaps === undefined ? DEFAULT_MAPS : selectedMaps;
-        if (!blueName || blueName.length > 24) {
+        const bestOf =
+          selectedBestOf === 1 || selectedBestOf === 3 ? selectedBestOf : 3;
+        if (
+          !blueName ||
+          blueName.length > 24 ||
+          !redName ||
+          redName.length > 24
+        ) {
           response.writeHead(400, { "content-type": "application/json" });
           response.end(JSON.stringify({ error: "Team names must be between 1 and 24 characters." }));
           return;
@@ -395,8 +430,11 @@ const server = createServer((request, response) => {
             blue: randomBytes(24).toString("base64url"),
             red: randomBytes(24).toString("base64url"),
           },
-          state: createSeriesState(id, maps),
-          teamNames: { ...DEFAULT_TEAM_NAMES, blue: blueName },
+          state: createSeriesState(id, maps, bestOf),
+          teamNames: {
+            blue: blueName,
+            red: redName,
+          },
         };
         saveRoom(room);
         response.writeHead(201, { "content-type": "application/json" });

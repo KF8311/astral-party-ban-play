@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import charactersData from "./data/characters.json";
-import type { Character, MapSelection, SeriesState, Team } from "./types/draft";
+import type {
+  BestOf,
+  Character,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "./types/draft";
 import type { RoomAccess, RoomEvent, RoomServerMessage } from "./types/room";
 import {
   getCurrentGame,
@@ -235,14 +241,19 @@ export default function App() {
     );
   };
 
-  const handleCreateRoom = async (blueName: string, maps: MapSelection) => {
+  const handleCreateRoom = async (
+    blueName: string,
+    redName: string,
+    maps: MapSelection,
+    bestOf: BestOf
+  ) => {
     setCreating(true);
     setConnectionError(null);
     try {
       const response = await fetch("/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ blueName, maps }),
+        body: JSON.stringify({ blueName, redName, maps, bestOf }),
       });
       const result = (await response.json().catch(() => null)) as
         | CreatedRoom
@@ -553,21 +564,31 @@ export default function App() {
             />
           </div>
 
-          {state.currentGame < state.bestOf && role !== "spectator" && (
+          {role !== "spectator" && (
             <div className="mt-2 flex flex-wrap gap-3">
               <button
                 className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("blue")}
                 disabled={!role}
               >
-                {t("app.blueWins", { team: teamNames.blue })}
+                {t(
+                  state.currentGame < state.bestOf
+                    ? "app.blueWins"
+                    : "app.blueWinsFinal",
+                  { team: teamNames.blue }
+                )}
               </button>
               <button
                 className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("red")}
                 disabled={!role}
               >
-                {t("app.redWins", { team: teamNames.red })}
+                {t(
+                  state.currentGame < state.bestOf
+                    ? "app.redWins"
+                    : "app.redWinsFinal",
+                  { team: teamNames.red }
+                )}
               </button>
             </div>
           )}

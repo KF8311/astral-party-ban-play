@@ -3,7 +3,13 @@ import {
   DRAFT_SEQUENCE,
   FORCED_BANS,
 } from "../data/rules";
-import type { GameState, MapSelection, SeriesState, Team } from "../types/draft";
+import type {
+  BestOf,
+  GameState,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "../types/draft";
 
 export function createGameState(game: number, map: string): GameState {
   return {
@@ -20,11 +26,12 @@ export function createGameState(game: number, map: string): GameState {
 
 export function createSeriesState(
   seriesId: string,
-  maps: MapSelection
+  maps: MapSelection,
+  bestOf: BestOf = 3
 ): SeriesState {
   return {
     seriesId,
-    bestOf: 3,
+    bestOf,
     currentGame: 1,
     maps: [...maps],
     previousGameBans: [],
@@ -202,7 +209,7 @@ export function startNextGame(
   nextMap: string
 ): SeriesState {
   if (state.currentGame >= state.bestOf) {
-    throw new Error("The series already has 3 games.");
+    throw new Error("The series is already complete.");
   }
 
   const currentGame = getCurrentGame(state);
