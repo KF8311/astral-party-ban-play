@@ -56,7 +56,8 @@
     "gameMap": "第 {{game}} 局 - {{map}}",
     "step": "步驟 {{step}}/14:{{phase}} - {{label}}",
     "complete": "選角完成 - 設定出牌順序並選擇勝方",
-    "previousBans": "上一局禁用（本局不可禁用，仍可選取）：",
+    "forcedBans": "強制禁用（不可禁用或選取）：",
+    "previousBans": "上一局禁用：",
     "blueTeam": "藍隊",
     "redTeam": "紅隊",
     "you": "（你）",
@@ -87,6 +88,7 @@
     "unknown": "未知 ({{code}})",
     "complete": "選角已經完成。",
     "used": "本局已被禁用或選取。",
+    "forcedBan": "強制禁用；不可被禁用或選取。",
     "previousBan": "上一局已禁用；本局強制開放至可選池。"
   },
   "turnOrder": {

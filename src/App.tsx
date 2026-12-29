@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import charactersData from "./data/characters.json";
 import type { Character, SeriesState, Team } from "./types/draft";
 import type { RoomAccess, RoomEvent, RoomServerMessage } from "./types/room";
-import { getCurrentGame, getCurrentStep } from "./engine/draftEngine";
+import {
+  getCurrentGame,
+  getCurrentStep,
+  normalizeSeriesState,
+} from "./engine/draftEngine";
 import { DraftBoard } from "./components/DraftBoard";
 import { CharacterPool } from "./components/CharacterPool";
 import { TurnOrder } from "./components/TurnOrder";
@@ -156,7 +160,7 @@ export default function App() {
         try {
           const message = JSON.parse(String(event.data)) as RoomServerMessage;
           if (message.type === "snapshot") {
-            setState(message.state);
+            setState(normalizeSeriesState(message.state));
             setTeamNames(message.teamNames);
             setRole(message.role);
             if (message.role === "spectator") {
@@ -260,7 +264,7 @@ export default function App() {
         viewOnly: false,
       };
       saveAccess(nextAccess);
-      setState(result.state);
+      setState(normalizeSeriesState(result.state));
       setTeamNames(result.teamNames);
       setAccess(nextAccess);
     } catch (error) {

@@ -1,10 +1,11 @@
-import { DRAFT_SEQUENCE } from "../data/rules";
+import { DRAFT_SEQUENCE, FORCED_BANS } from "../data/rules";
 import type { GameState, SeriesState, Team } from "../types/draft";
 
 export function createGameState(game: number, map: string): GameState {
   return {
     game,
     map,
+    forcedBans: [...FORCED_BANS],
     stepIndex: 0,
     bans: { blue: [], red: [] },
     picks: { blue: [], red: [] },
@@ -27,12 +28,33 @@ export function createSeriesState(
 }
 
 export function getCurrentGame(state: SeriesState): GameState {
-  return state.games[state.currentGame - 1];
+  return (
+    state.games.find((game) => game.game === state.currentGame) ??
+    state.games[0]
+  );
 }
 
 export function getCurrentStep(state: SeriesState) {
   const game = getCurrentGame(state);
+  if (!game) return null;
   return DRAFT_SEQUENCE[game.stepIndex] ?? null;
+}
+
+export function normalizeSeriesState(state: SeriesState): SeriesState {
+  return {
+    ...state,
+    previousGameBans: Array.isArray(state.previousGameBans)
+      ? state.previousGameBans
+      : [],
+    games: Array.isArray(state.games)
+      ? state.games.map((game) => ({
+          ...game,
+          forcedBans: Array.isArray(game.forcedBans)
+            ? game.forcedBans
+            : [...FORCED_BANS],
+        }))
+      : [createGameState(state.currentGame || 1, "Map 1")],
+  };
 }
 
 export function canSelect(
@@ -40,10 +62,20 @@ export function canSelect(
   code: number
 ): { ok: boolean; reason?: string } {
   const game = getCurrentGame(state);
+  if (!game) {
+    return { ok: false, reason: "Draft is unavailable." };
+  }
   const step = DRAFT_SEQUENCE[game.stepIndex];
 
   if (!step) {
     return { ok: false, reason: "Draft is already complete." };
+  }
+
+  if (game.forcedBans?.includes(code)) {
+    return {
+      ok: false,
+      reason: "Forced ban; cannot be banned or picked.",
+    };
   }
 
   const usedInGame = new Set([

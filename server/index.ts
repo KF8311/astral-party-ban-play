@@ -15,6 +15,7 @@ import {
   createSeriesState,
   getCurrentGame,
   getCurrentStep,
+  normalizeSeriesState,
   setTurnOrder,
   startNextGame,
   undoLastAction,
@@ -71,6 +72,7 @@ function loadRooms() {
     ) {
       throw new Error("The room store contains an invalid room.");
     }
+    room.state = normalizeSeriesState(room.state);
     rooms.set(room.id, room);
   }
 }

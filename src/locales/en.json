@@ -56,7 +56,8 @@
     "gameMap": "Game {{game}} - {{map}}",
     "step": "Step {{step}}/14: {{phase}} - {{label}}",
     "complete": "Draft Complete - Set Turn Order & Pick Winner",
-    "previousBans": "Previous Game Bans (Cannot ban this game, still pickable): ",
+    "forcedBans": "Forced Bans (Cannot ban or pick): ",
+    "previousBans": "Previous Game Bans: ",
     "blueTeam": "Blue Team",
     "redTeam": "Red Team",
     "you": "(You)",
@@ -87,6 +88,7 @@
     "unknown": "Unknown ({{code}})",
     "complete": "Draft is already complete.",
     "used": "Already banned or picked this game.",
+    "forcedBan": "Forced ban; cannot be banned or picked.",
     "previousBan": "Banned last game; forced into pickable pool this game."
   },
   "turnOrder": {

@@ -32,10 +32,20 @@ export function CharacterPool({
   const translateReason = (reason?: string) => {
     if (reason === "Draft is already complete.") return t("pool.complete");
     if (reason === "Already banned or picked this game.") return t("pool.used");
+    if (reason === "Forced ban; cannot be banned or picked.")
+      return t("pool.forcedBan");
     if (reason === "Banned last game; forced into pickable pool this game.")
       return t("pool.previousBan");
     return reason;
   };
+
+  const currentGame = state.games[state.currentGame - 1];
+  const forcedBans = Array.isArray(currentGame?.forcedBans)
+    ? currentGame.forcedBans
+    : [];
+  const previousGameBans = Array.isArray(state.previousGameBans)
+    ? state.previousGameBans
+    : [];
 
   const filtered = characters.filter(
     (c) =>
@@ -57,7 +67,8 @@ export function CharacterPool({
         {filtered.map((char) => {
           const check = canSelect(state, char.code);
           const disabled = locked || !check.ok;
-          const wasPrevBanned = state.previousGameBans.includes(char.code);
+          const isForcedBanned = forcedBans.includes(char.code);
+          const wasPrevBanned = previousGameBans.includes(char.code);
           const imgSrc = getCharacterImage(char.code);
           const name = getName(char.code);
 
@@ -71,9 +82,11 @@ export function CharacterPool({
                   : (translateReason(check.reason) ?? `${char.code} - ${name}`)
               }
               onClick={() => onSelect(char.code)}
-              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${wasPrevBanned
-                  ? "border-2 border-dashed border-amber-600"
-                  : "border border-slate-400"
+              className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${isForcedBanned
+                  ? "border-2 border-red-600"
+                  : wasPrevBanned
+                    ? "border-2 border-dashed border-amber-600"
+                    : "border border-slate-400"
                 } ${!disabled
                   ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                   : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"

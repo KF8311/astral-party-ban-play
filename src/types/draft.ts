@@ -17,6 +17,7 @@ export interface DraftStep {
 export interface GameState {
   game: number; // 1, 2, or 3
   map: string;
+  forcedBans?: number[];
   stepIndex: number; // 0 to 13 (14 = draft complete)
   bans: {
     blue: number[]; // character codes

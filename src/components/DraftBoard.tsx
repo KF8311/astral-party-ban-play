@@ -188,6 +188,13 @@ export function DraftBoard({
           : t("draft.complete")}
       </div>
 
+      {(game.forcedBans?.length ?? 0) > 0 && (
+        <div className="mb-3 text-[13px] text-red-700 dark:text-red-400">
+          <strong>{t("draft.forcedBans")}</strong>
+          {(game.forcedBans ?? []).map((c) => `${getName(c)} (${c})`).join(", ")}
+        </div>
+      )}
+
       {previousGameBans.length > 0 && (
         <div className="mb-3 text-[13px] text-amber-700 dark:text-amber-400">
           <strong>{t("draft.previousBans")}</strong>
