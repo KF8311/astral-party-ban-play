@@ -158,8 +158,8 @@ export function startNextGame(
   const finishedGame: GameState = { ...currentGame, winner };
   const nextGameNumber = state.currentGame + 1;
   const carriedBans = [
-    ...currentGame.bans.blue,
-    ...currentGame.bans.red,
+    ...currentGame.picks.blue,
+    ...currentGame.picks.red,
   ];
 
   return {
