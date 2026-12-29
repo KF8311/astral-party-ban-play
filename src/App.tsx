@@ -26,6 +26,12 @@ const DEFAULT_TEAM_NAMES: Record<Team, string> = {
   blue: "Blue Team",
   red: "Red Team",
 };
+const LANG_ORDER = ["en", "zh_tw", "zh_cn"] as const;
+const LANG_LABELS: Record<string, string> = {
+  en: "EN",
+  zh_tw: "繁中",
+  zh_cn: "简中",
+};
 const characters = charactersData as Character[];
 
 interface CreatedRoom {
@@ -73,11 +79,12 @@ function createRoomLink(roomId: string, token: string) {
   return url.toString();
 }
 
-function createLiveLink(roomId: string) {
+function createLiveLink(roomId: string, language: string) {
   const url = new URL(window.location.href);
   url.search = "";
   url.searchParams.set("view", "live");
   url.searchParams.set("room", roomId);
+  url.searchParams.set("lang", language);
   url.hash = "";
   return url.toString();
 }
@@ -114,13 +121,6 @@ function translateServerError(t: TFunction, message: string) {
 export default function App() {
   const { t, i18n } = useTranslation();
 
-  const LANG_ORDER = ["en", "zh_tw", "zh_cn"] as const;
-  const LANG_LABELS: Record<string, string> = {
-    en: "EN",
-    zh_tw: "繁中",
-    zh_cn: "简中",
-  };
-
   const [access, setAccess] = useState<RoomAccess | null>(loadInitialAccess);
   const [state, setState] = useState<SeriesState | null>(null);
   const [role, setRole] = useState<Team | "spectator" | null>(null);
@@ -137,6 +137,17 @@ export default function App() {
     access !== null &&
     (!access.roomId ||
       (!access.liveView && !access.viewOnly && !access.teamToken));
+
+  useEffect(() => {
+    if (!access?.liveView) return;
+    const requestedLanguage = new URLSearchParams(window.location.search).get(
+      "lang"
+    );
+    const language = LANG_ORDER.find((item) => item === requestedLanguage);
+    if (language && i18n.resolvedLanguage !== language) {
+      void i18n.changeLanguage(language);
+    }
+  }, [access?.liveView, i18n]);
 
   useEffect(() => {
     if (!access || invalidAccess) return;
@@ -342,7 +353,7 @@ export default function App() {
   const popLive = () => {
     if (!access?.roomId) return;
     const popup = window.open(
-      createLiveLink(access.roomId),
+      createLiveLink(access.roomId, i18n.resolvedLanguage ?? "en"),
       "astral-party-live",
       [
         "popup=yes",
@@ -378,6 +389,7 @@ export default function App() {
       <main className="w-full box-border bg-white p-2 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <LiveView
           game={game}
+          currentStep={currentStep}
           blueScore={state.games.filter((item) => item.winner === "blue").length}
           redScore={state.games.filter((item) => item.winner === "red").length}
           characterMap={characterMap}
@@ -478,7 +490,10 @@ export default function App() {
                   {t("app.liveLink")}
                   <input
                     readOnly
-                    value={createLiveLink(access.roomId)}
+                    value={createLiveLink(
+                      access.roomId,
+                      i18n.resolvedLanguage ?? "en"
+                    )}
                     onFocus={(event) => event.currentTarget.select()}
                     className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                   />

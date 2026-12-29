@@ -111,7 +111,11 @@
     "clear": "Clear Order"
   },
   "live": {
-    "gameMap": "Game {{game}} - {{map}}"
+    "gameMap": "Game {{game}} - {{map}}",
+    "currentStep": "Step {{step}}/14: {{team}} to {{action}}",
+    "ban": "ban",
+    "pick": "pick",
+    "complete": "Draft complete."
   },
   "characters": {
     "101": "Parunan",

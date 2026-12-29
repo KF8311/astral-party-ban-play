@@ -110,7 +110,11 @@
     "clear": "清除順序"
   },
   "live": {
-    "gameMap": "第 {{game}} 局 - {{map}}"
+    "gameMap": "第 {{game}} 局 - {{map}}",
+    "currentStep": "第 {{step}}/14 步：輪到 {{team}} {{action}}",
+    "ban": "禁用",
+    "pick": "選取",
+    "complete": "選角完成。"
   },
   "characters": {
     "101": "帕露南",
