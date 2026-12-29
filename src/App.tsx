@@ -1,18 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import charactersData from "./data/characters.json";
-import type { Character, SeriesState, Team } from "./types/draft";
+import type {
+  BestOf,
+  Character,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "./types/draft";
 import type { RoomAccess, RoomEvent, RoomServerMessage } from "./types/room";
-import { getCurrentGame, getCurrentStep } from "./engine/draftEngine";
+import {
+  getCurrentGame,
+  getCurrentStep,
+  normalizeSeriesState,
+} from "./engine/draftEngine";
 import { DraftBoard } from "./components/DraftBoard";
 import { CharacterPool } from "./components/CharacterPool";
 import { TurnOrder } from "./components/TurnOrder";
 import { SideSelectPage } from "./components/SideSelectPage";
 import { LiveView } from "./components/LiveView";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 
 const ACCESS_STORAGE_KEY = "astral-party-room-access";
 const DEFAULT_TEAM_NAMES: Record<Team, string> = {
   blue: "Blue Team",
   red: "Red Team",
+};
+const LANG_ORDER = ["en", "zh_tw", "zh_cn"] as const;
+const LANG_LABELS: Record<string, string> = {
+  en: "EN",
+  zh_tw: "繁中",
+  zh_cn: "简中",
 };
 const characters = charactersData as Character[];
 
@@ -61,11 +79,12 @@ function createRoomLink(roomId: string, token: string) {
   return url.toString();
 }
 
-function createLiveLink(roomId: string) {
+function createLiveLink(roomId: string, language: string) {
   const url = new URL(window.location.href);
   url.search = "";
   url.searchParams.set("view", "live");
   url.searchParams.set("room", roomId);
+  url.searchParams.set("lang", language);
   url.hash = "";
   return url.toString();
 }
@@ -78,7 +97,30 @@ function createReadOnlyLink(roomId: string) {
   return url.toString();
 }
 
+function translateServerError(t: TFunction, message: string) {
+  const keyByMessage: Record<string, string> = {
+    "It is not your team's turn.": "app.serverTeamTurn",
+    "A valid character code is required.": "app.serverInvalidCode",
+    "That character code is not in the draft pool.": "app.serverCodePool",
+    "You can only reorder your own team's picks.": "app.serverReorder",
+    "You can only set your own team's turn order.": "app.serverTurnOrder",
+    "Turn order must contain only unique picks from your team.": "app.serverTurnOrderUnique",
+    "Finish the current draft before starting the next game.": "app.serverFinishDraft",
+    "Only the Blue team can reset the series.": "app.serverReset",
+    "A valid team name is required.": "app.serverTeamName",
+    "Team names must be between 1 and 24 characters.": "app.serverTeamNameLength",
+    "Unknown room event.": "app.serverUnknownEvent",
+    "This room no longer exists.": "app.serverRoomMissing",
+    "Your team token is invalid for this connection.": "app.serverInvalidToken",
+    "The room event could not be applied.": "app.serverEventFailed",
+    "This team already has an active connection.": "app.serverActiveConnection",
+  };
+  return keyByMessage[message] ? t(keyByMessage[message]) : message;
+}
+
 export default function App() {
+  const { t, i18n } = useTranslation();
+
   const [access, setAccess] = useState<RoomAccess | null>(loadInitialAccess);
   const [state, setState] = useState<SeriesState | null>(null);
   const [role, setRole] = useState<Team | "spectator" | null>(null);
@@ -95,6 +137,17 @@ export default function App() {
     access !== null &&
     (!access.roomId ||
       (!access.liveView && !access.viewOnly && !access.teamToken));
+
+  useEffect(() => {
+    if (!access?.liveView) return;
+    const requestedLanguage = new URLSearchParams(window.location.search).get(
+      "lang"
+    );
+    const language = LANG_ORDER.find((item) => item === requestedLanguage);
+    if (language && i18n.resolvedLanguage !== language) {
+      void i18n.changeLanguage(language);
+    }
+  }, [access?.liveView, i18n]);
 
   useEffect(() => {
     if (!access || invalidAccess) return;
@@ -124,7 +177,7 @@ export default function App() {
         try {
           const message = JSON.parse(String(event.data)) as RoomServerMessage;
           if (message.type === "snapshot") {
-            setState(message.state);
+            setState(normalizeSeriesState(message.state));
             setTeamNames(message.teamNames);
             setRole(message.role);
             if (message.role === "spectator") {
@@ -141,10 +194,10 @@ export default function App() {
             }
             setConnectionError(null);
           } else if (message.type === "error") {
-            setConnectionError(message.message);
+            setConnectionError(translateServerError(t, message.message));
           }
         } catch {
-          setConnectionError("Received an invalid response from the room server.");
+          setConnectionError(t("app.invalidResponse"));
         }
       });
       socket.addEventListener("close", (event) => {
@@ -152,14 +205,14 @@ export default function App() {
         setConnected(false);
         if (event.code === 4002) {
           setConnectionError(
-            "This team already has an active connection. Close the other tab or device and retry."
+            t("app.activeConnection")
           );
           return;
         }
         reconnectTimer = window.setTimeout(connect, 1000);
       });
       socket.addEventListener("error", () => {
-        setConnectionError("Could not connect to the room server.");
+        setConnectionError(t("app.connectFailed"));
       });
     };
 
@@ -170,7 +223,7 @@ export default function App() {
       socket?.close();
       socketRef.current = null;
     };
-  }, [access, invalidAccess]);
+  }, [access, invalidAccess, t]);
 
   const characterMap = useMemo(
     () => new Map(characters.map((character) => [character.code, character])),
@@ -191,7 +244,7 @@ export default function App() {
       !socket ||
       socket.readyState !== WebSocket.OPEN
     ) {
-      setConnectionError("Not connected to the room; the action was not sent.");
+      setConnectionError(t("app.notConnected"));
       return;
     }
     socket.send(
@@ -199,14 +252,19 @@ export default function App() {
     );
   };
 
-  const handleCreateRoom = async (blueName: string) => {
+  const handleCreateRoom = async (
+    blueName: string,
+    redName: string,
+    maps: MapSelection,
+    bestOf: BestOf
+  ) => {
     setCreating(true);
     setConnectionError(null);
     try {
       const response = await fetch("/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ blueName }),
+        body: JSON.stringify({ blueName, redName, maps, bestOf }),
       });
       const result = (await response.json().catch(() => null)) as
         | CreatedRoom
@@ -216,7 +274,7 @@ export default function App() {
         throw new Error(
           result && "error" in result && result.error
             ? result.error
-            : "The room backend returned an invalid response. Restart the app with `bun run dev` to start both services."
+            : t("app.invalidBackend")
         );
       }
 
@@ -228,12 +286,15 @@ export default function App() {
         viewOnly: false,
       };
       saveAccess(nextAccess);
-      setState(result.state);
+      setState(normalizeSeriesState(result.state));
       setTeamNames(result.teamNames);
       setAccess(nextAccess);
     } catch (error) {
       setConnectionError(
-        error instanceof Error ? error.message : "Could not create the room."
+        translateServerError(
+          t,
+          error instanceof Error ? error.message : t("app.createFailed")
+        )
       );
     } finally {
       setCreating(false);
@@ -246,6 +307,10 @@ export default function App() {
 
   const handleResetSeries = () => {
     if (role === "blue") sendEvent({ type: "reset" });
+  };
+
+  const handleSwap = () => {
+    if (role === "blue") sendEvent({ type: "swap" });
   };
 
   const handleSelect = (code: number) => {
@@ -288,7 +353,7 @@ export default function App() {
   const popLive = () => {
     if (!access?.roomId) return;
     const popup = window.open(
-      createLiveLink(access.roomId),
+      createLiveLink(access.roomId, i18n.resolvedLanguage ?? "en"),
       "astral-party-live",
       [
         "popup=yes",
@@ -306,7 +371,7 @@ export default function App() {
   if (invalidAccess) {
     return (
       <main className="min-h-screen bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <p role="alert">This room link is missing its room or team token.</p>
+        <p role="alert">{t("app.invalidAccess")}</p>
       </main>
     );
   }
@@ -315,7 +380,7 @@ export default function App() {
     if (!game || !state) {
       return (
         <main className="min-h-screen bg-white p-4 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-          <p role="status">{connected ? "Loading live draft..." : "Connecting to live draft..."}</p>
+          <p role="status">{connected ? t("app.loadingLive") : t("app.connectingLive")}</p>
           {connectionError && <p role="alert">{connectionError}</p>}
         </main>
       );
@@ -324,6 +389,7 @@ export default function App() {
       <main className="w-full box-border bg-white p-2 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <LiveView
           game={game}
+          currentStep={currentStep}
           blueScore={state.games.filter((item) => item.winner === "blue").length}
           redScore={state.games.filter((item) => item.winner === "red").length}
           characterMap={characterMap}
@@ -348,7 +414,7 @@ export default function App() {
   if (!state || !game) {
     return (
       <main className="min-h-screen bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <p role="status">{connected ? "Loading room..." : "Connecting to room..."}</p>
+        <p role="status">{connected ? t("app.loadingRoom") : t("app.connectingRoom")}</p>
         {connectionError && <p role="alert">{connectionError}</p>}
       </main>
     );
@@ -361,17 +427,17 @@ export default function App() {
     <main className="mx-auto min-h-screen w-full max-w-[1920px] box-border bg-white p-5 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 text-2xl font-bold tracking-tight sm:text-3xl">
-          Astral Party BP Draft (BO3)
+          {t("app.title")}
         </h1>
         {role === "spectator" && (
           <span className="rounded-md bg-slate-100 px-3 py-2 text-sm font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            View-only draft board
+            {t("app.viewOnly")}
           </span>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {role && role !== "spectator" && (
             <label className="flex items-center gap-2 text-sm">
-              <span className="sr-only">Your team name</span>
+              <span className="sr-only">{t("app.yourTeamName")}</span>
               <input
                 value={teamNameDraft}
                 onChange={(event) => {
@@ -382,7 +448,7 @@ export default function App() {
                 }}
                 onBlur={handleTeamNameBlur}
                 maxLength={24}
-                aria-label="Your team name"
+                aria-label={t("app.yourTeamName")}
                 className="w-36 rounded-md border border-slate-300 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
               />
             </label>
@@ -390,11 +456,11 @@ export default function App() {
           {shareTokens && (
             <details className="relative">
               <summary className="cursor-pointer rounded-md bg-slate-600 px-3 py-2 text-sm font-medium text-white">
-                Share Room
+                {t("app.shareRoom")}
               </summary>
               <div className="absolute right-0 z-10 mt-2 grid w-80 gap-2 rounded-md border border-slate-300 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900">
                 <label className="grid gap-1 text-xs font-medium">
-                  Draft board (view-only)
+                  {t("app.readOnlyLink")}
                   <input
                     readOnly
                     value={createReadOnlyLink(access.roomId)}
@@ -403,7 +469,7 @@ export default function App() {
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
-                  Blue team link
+                  {t("app.blueTeamLink")}
                   <input
                     readOnly
                     value={createRoomLink(access.roomId, shareTokens.blue)}
@@ -412,7 +478,7 @@ export default function App() {
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
-                  Red team link
+                  {t("app.redTeamLink")}
                   <input
                     readOnly
                     value={createRoomLink(access.roomId, shareTokens.red)}
@@ -421,10 +487,13 @@ export default function App() {
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-medium">
-                  Live spectator link (public)
+                  {t("app.liveLink")}
                   <input
                     readOnly
-                    value={createLiveLink(access.roomId)}
+                    value={createLiveLink(
+                      access.roomId,
+                      i18n.resolvedLanguage ?? "en"
+                    )}
                     onFocus={(event) => event.currentTarget.select()}
                     className="w-full rounded border border-slate-300 bg-slate-50 p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                   />
@@ -437,7 +506,7 @@ export default function App() {
               className="rounded-md bg-slate-600 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700"
               onClick={popLive}
             >
-              Live!
+              {t("app.live")}
             </button>
           )}
           <button
@@ -445,22 +514,42 @@ export default function App() {
             onClick={handleUndo}
             disabled={game.stepIndex === 0 || !isMyTurn}
           >
-            Undo
+            {t("app.undo")}
           </button>
-          <button
-            className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-            onClick={handleResetSeries}
-            disabled={role !== "blue"}
-            title={role !== "blue" ? "Only Blue can reset the series" : undefined}
+          {role === "blue" && (
+            <>
+              <button
+                className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                onClick={handleSwap}
+              >
+                {t("app.swap")}
+              </button>
+              <button
+                className="rounded-md bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                onClick={handleResetSeries}
+              >
+                {t("app.resetSeries")}
+              </button>
+            </>
+          )}
+          <select
+            aria-label="Language"
+            value={i18n.resolvedLanguage ?? "en"}
+            onChange={(e) => void i18n.changeLanguage(e.target.value)}
+            className="rounded-md border border-slate-300 bg-slate-200 px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
           >
-            Reset Series
-          </button>
+            {LANG_ORDER.map((lang) => (
+              <option key={lang} value={lang}>
+                {LANG_LABELS[lang]}
+              </option>
+            ))}
+          </select>
         </div>
       </header>
 
       {!connected && (
         <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-          Reconnecting to room...
+          {t("app.reconnecting")}
         </div>
       )}
       {connectionError && (
@@ -502,21 +591,31 @@ export default function App() {
             />
           </div>
 
-          {state.currentGame < state.bestOf && role !== "spectator" && (
+          {role !== "spectator" && (
             <div className="mt-2 flex flex-wrap gap-3">
               <button
                 className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("blue")}
                 disabled={!role}
               >
-                {teamNames.blue} Wins → Next Game
+                {t(
+                  state.currentGame < state.bestOf
+                    ? "app.blueWins"
+                    : "app.blueWinsFinal",
+                  { team: teamNames.blue }
+                )}
               </button>
               <button
                 className="rounded-md bg-red-600 px-4 py-2 font-medium text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                 onClick={() => handleNextGame("red")}
                 disabled={!role}
               >
-                {teamNames.red} Wins → Next Game
+                {t(
+                  state.currentGame < state.bestOf
+                    ? "app.redWins"
+                    : "app.redWinsFinal",
+                  { team: teamNames.red }
+                )}
               </button>
             </div>
           )}
@@ -525,8 +624,10 @@ export default function App() {
         <>
           {currentStep && !isMyTurn && (
             <div className="mb-3 rounded-md bg-amber-100 p-3 text-center text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-              Waiting for {teamNames[currentStep.team]} to{" "}
-              {currentStep.phase.toLowerCase()}...
+              {t("app.waiting", {
+                team: teamNames[currentStep.team],
+                phase: currentStep.phase.toLowerCase(),
+              })}
             </div>
           )}
           <CharacterPool

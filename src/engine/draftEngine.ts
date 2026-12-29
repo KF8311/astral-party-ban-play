@@ -1,10 +1,21 @@
-import { DRAFT_SEQUENCE } from "../data/rules";
-import type { GameState, SeriesState, Team } from "../types/draft";
+import {
+  AVAILABLE_MAP_IDS,
+  DRAFT_SEQUENCE,
+  FORCED_BANS,
+} from "../data/rules";
+import type {
+  BestOf,
+  GameState,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "../types/draft";
 
 export function createGameState(game: number, map: string): GameState {
   return {
     game,
     map,
+    forcedBans: [...FORCED_BANS],
     stepIndex: 0,
     bans: { blue: [], red: [] },
     picks: { blue: [], red: [] },
@@ -15,24 +26,61 @@ export function createGameState(game: number, map: string): GameState {
 
 export function createSeriesState(
   seriesId: string,
-  maps: [string, string, string]
+  maps: MapSelection,
+  bestOf: BestOf = 3
 ): SeriesState {
   return {
     seriesId,
-    bestOf: 3,
+    bestOf,
     currentGame: 1,
+    maps: [...maps],
     previousGameBans: [],
     games: [createGameState(1, maps[0])],
   };
 }
 
 export function getCurrentGame(state: SeriesState): GameState {
-  return state.games[state.currentGame - 1];
+  return (
+    state.games.find((game) => game.game === state.currentGame) ??
+    state.games[0]
+  );
 }
 
 export function getCurrentStep(state: SeriesState) {
   const game = getCurrentGame(state);
+  if (!game) return null;
   return DRAFT_SEQUENCE[game.stepIndex] ?? null;
+}
+
+export function normalizeSeriesState(state: SeriesState): SeriesState {
+  const maps: MapSelection =
+    Array.isArray(state.maps) &&
+    state.maps.length === 3 &&
+    state.maps.every((map) => typeof map === "string")
+      ? [state.maps[0], state.maps[1], state.maps[2]]
+      : [AVAILABLE_MAP_IDS[0], AVAILABLE_MAP_IDS[1], AVAILABLE_MAP_IDS[2]];
+
+  return {
+    ...state,
+    maps,
+    previousGameBans: Array.isArray(state.previousGameBans)
+      ? state.previousGameBans
+      : [],
+    games: Array.isArray(state.games)
+      ? state.games.map((game) => {
+          const legacyMapIndex = ["Map 1", "Map 2", "Map 3"].indexOf(
+            game.map
+          );
+          return {
+            ...game,
+            map: legacyMapIndex === -1 ? game.map : String(legacyMapIndex),
+            forcedBans: Array.isArray(game.forcedBans)
+              ? game.forcedBans
+              : [...FORCED_BANS],
+          };
+        })
+      : [createGameState(state.currentGame || 1, "0")],
+  };
 }
 
 export function canSelect(
@@ -40,10 +88,20 @@ export function canSelect(
   code: number
 ): { ok: boolean; reason?: string } {
   const game = getCurrentGame(state);
+  if (!game) {
+    return { ok: false, reason: "Draft is unavailable." };
+  }
   const step = DRAFT_SEQUENCE[game.stepIndex];
 
   if (!step) {
     return { ok: false, reason: "Draft is already complete." };
+  }
+
+  if (game.forcedBans?.includes(code)) {
+    return {
+      ok: false,
+      reason: "Forced ban; cannot be banned or picked.",
+    };
   }
 
   const usedInGame = new Set([
@@ -115,6 +173,33 @@ export function undoLastAction(state: SeriesState): SeriesState {
   };
 }
 
+export function swapAllPicks(state: SeriesState): SeriesState {
+  const game = getCurrentGame(state);
+
+  if (game.picks.blue.length !== game.picks.red.length) {
+    throw new Error("Both teams must have the same number of picks to swap.");
+  }
+
+  const updatedGame: GameState = {
+    ...game,
+    picks: {
+      blue: [...game.picks.red],
+      red: [...game.picks.blue],
+    },
+    turnOrder: {
+      blue: [...game.turnOrder.red],
+      red: [...game.turnOrder.blue],
+    },
+  };
+
+  return {
+    ...state,
+    games: state.games.map((item) =>
+      item.game === game.game ? updatedGame : item
+    ),
+  };
+}
+
 export function setTurnOrder(
   state: SeriesState,
   team: Team,
@@ -151,15 +236,15 @@ export function startNextGame(
   nextMap: string
 ): SeriesState {
   if (state.currentGame >= state.bestOf) {
-    throw new Error("The series already has 3 games.");
+    throw new Error("The series is already complete.");
   }
 
   const currentGame = getCurrentGame(state);
   const finishedGame: GameState = { ...currentGame, winner };
   const nextGameNumber = state.currentGame + 1;
   const carriedBans = [
-    ...currentGame.bans.blue,
-    ...currentGame.bans.red,
+    ...currentGame.picks.blue,
+    ...currentGame.picks.red,
   ];
 
   return {

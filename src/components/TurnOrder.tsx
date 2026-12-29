@@ -1,4 +1,5 @@
 import type { Character, Team } from "../types/draft";
+import { useTranslation } from "react-i18next";
 
 interface TurnOrderProps {
   team: Team;
@@ -17,7 +18,11 @@ export function TurnOrder({
   onChangeOrder,
   readOnly = false,
 }: TurnOrderProps) {
-  const getName = (code: number) => characterMap.get(code)?.name ?? `#${code}`;
+  const { t } = useTranslation();
+  const getName = (code: number) =>
+    t(`characters.${code}`, {
+      defaultValue: characterMap.get(code)?.name ?? t("pool.unknown", { code }),
+    });
 
   const togglePick = (code: number) => {
     if (order.includes(code)) {
@@ -32,12 +37,14 @@ export function TurnOrder({
 
   return (
     <section
-      className={`rounded-lg border p-3 ${
-        team === "blue" ? "border-blue-600" : "border-red-600"
-      }`}
+      className={`rounded-lg border p-3 ${team === "blue" ? "border-blue-600" : "border-red-600"
+        }`}
     >
       <h2 className="mb-2 text-base font-semibold capitalize">
-        {team} Turn Order ({order.length}/4)
+        {t("turnOrder.title", {
+          team: t(`turnOrder.${team}`),
+          count: order.length,
+        })}
       </h2>
       <div className="mb-2 flex flex-wrap gap-2">
         {picks.map((code) => {
@@ -47,11 +54,10 @@ export function TurnOrder({
               key={code}
               disabled={readOnly}
               onClick={() => togglePick(code)}
-              className={`rounded-md border border-slate-400 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed ${
-                idx !== -1
-                  ? "bg-slate-900 text-white dark:bg-slate-700"
-                  : "bg-slate-50 text-slate-900 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-              }`}
+              className={`rounded-md border border-slate-400 px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed ${idx !== -1
+                ? "bg-slate-900 text-white dark:bg-slate-700"
+                : "bg-slate-50 text-slate-900 hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                }`}
             >
               {idx !== -1 ? `${idx + 1}. ` : ""}
               {getName(code)}
@@ -64,7 +70,7 @@ export function TurnOrder({
           className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           onClick={() => onChangeOrder(team, [])}
         >
-          Clear Order
+          {t("turnOrder.clear")}
         </button>
       )}
     </section>

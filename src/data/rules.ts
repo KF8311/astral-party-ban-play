@@ -1,6 +1,9 @@
 export type Team = "blue" | "red";
 export type DraftAction = "ban" | "pick";
 
+export const FORCED_BANS = [303, 304] as const;
+export const AVAILABLE_MAP_IDS = ["0", "1", "2", "3", "4"] as const;
+
 export interface DraftStep {
   step: number;
   phase: "Ban Phase 1" | "Pick Phase 1" | "Ban Phase 2" | "Pick Phase 2";

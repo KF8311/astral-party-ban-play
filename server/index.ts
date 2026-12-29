@@ -10,19 +10,31 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
+import { AVAILABLE_MAP_IDS } from "../src/data/rules.ts";
 import {
   applyAction,
   createSeriesState,
   getCurrentGame,
   getCurrentStep,
+  normalizeSeriesState,
   setTurnOrder,
   startNextGame,
+  swapAllPicks,
   undoLastAction,
 } from "../src/engine/draftEngine.ts";
 import charactersData from "../src/data/characters.json";
-import type { Character, SeriesState, Team } from "../src/types/draft.ts";
+import type {
+  Character,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "../src/types/draft.ts";
 
-const DEFAULT_MAPS: [string, string, string] = ["Map 1", "Map 2", "Map 3"];
+const DEFAULT_MAPS: MapSelection = [
+  AVAILABLE_MAP_IDS[0],
+  AVAILABLE_MAP_IDS[1],
+  AVAILABLE_MAP_IDS[2],
+];
 const CHARACTER_CODES = new Set(
   (charactersData as Character[]).map((character) => character.code)
 );
@@ -32,6 +44,18 @@ const DEFAULT_TEAM_NAMES: Record<Team, string> = {
 };
 const RECONNECT_GRACE_MS = 15_000;
 const ROOM_STORE = join(dirname(fileURLToPath(import.meta.url)), "..", ".data", "rooms.json");
+
+function isMapSelection(value: unknown): value is MapSelection {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(
+      (map) =>
+        typeof map === "string" &&
+        AVAILABLE_MAP_IDS.some((availableMap) => availableMap === map)
+    )
+  );
+}
 
 interface RoomRecord {
   id: string;
@@ -71,6 +95,7 @@ function loadRooms() {
     ) {
       throw new Error("The room store contains an invalid room.");
     }
+    room.state = normalizeSeriesState(room.state);
     rooms.set(room.id, room);
   }
 }
@@ -198,6 +223,15 @@ function nextStateForEvent(
         teamNames: room.teamNames,
       };
     }
+    case "swap": {
+      if (role !== "blue") {
+        throw new Error("Only Blue can swap picks.");
+      }
+      return {
+        state: swapAllPicks(room.state),
+        teamNames: room.teamNames,
+      };
+    }
     case "reorderPicks": {
       const team = requireTeam(event.team);
       if (team !== role || !isCodeList(event.orderedCodes)) {
@@ -254,13 +288,23 @@ function nextStateForEvent(
         throw new Error("Finish the current draft before starting the next game.");
       }
       if (room.state.currentGame >= room.state.bestOf) {
-        throw new Error("The series is already complete.");
+        const game = getCurrentGame(room.state);
+        const finishedGame = { ...game, winner };
+        return {
+          state: {
+            ...room.state,
+            games: room.state.games.map((item) =>
+              item.game === game.game ? finishedGame : item
+            ),
+          },
+          teamNames: room.teamNames,
+        };
       }
       return {
         state: startNextGame(
           room.state,
           winner,
-          DEFAULT_MAPS[room.state.currentGame]
+          room.state.maps[room.state.currentGame]
         ),
         teamNames: room.teamNames,
       };
@@ -270,8 +314,12 @@ function nextStateForEvent(
         throw new Error("Only the Blue team can reset the series.");
       }
       return {
-        state: createSeriesState(room.id, DEFAULT_MAPS),
-        teamNames: DEFAULT_TEAM_NAMES,
+        state: createSeriesState(
+          room.id,
+          room.state.maps,
+          room.state.bestOf
+        ),
+        teamNames: room.teamNames,
       };
     }
     case "setTeamName": {
@@ -351,7 +399,35 @@ const server = createServer((request, response) => {
           isRecord(values) && typeof values.blueName === "string"
             ? values.blueName.trim()
             : DEFAULT_TEAM_NAMES.blue;
-        if (!blueName || blueName.length > 24) {
+        const redName =
+          isRecord(values) && typeof values.redName === "string"
+            ? values.redName.trim()
+            : DEFAULT_TEAM_NAMES.red;
+        const selectedMaps = isRecord(values) ? values.maps : undefined;
+        const selectedBestOf = isRecord(values) ? values.bestOf : undefined;
+        if (selectedMaps !== undefined && !isMapSelection(selectedMaps)) {
+          response.writeHead(400, { "content-type": "application/json" });
+          response.end(JSON.stringify({ error: "Select exactly three valid maps." }));
+          return;
+        }
+        if (
+          selectedBestOf !== undefined &&
+          selectedBestOf !== 1 &&
+          selectedBestOf !== 3
+        ) {
+          response.writeHead(400, { "content-type": "application/json" });
+          response.end(JSON.stringify({ error: "Series format must be best of 1 or 3." }));
+          return;
+        }
+        const maps = selectedMaps === undefined ? DEFAULT_MAPS : selectedMaps;
+        const bestOf =
+          selectedBestOf === 1 || selectedBestOf === 3 ? selectedBestOf : 3;
+        if (
+          !blueName ||
+          blueName.length > 24 ||
+          !redName ||
+          redName.length > 24
+        ) {
           response.writeHead(400, { "content-type": "application/json" });
           response.end(JSON.stringify({ error: "Team names must be between 1 and 24 characters." }));
           return;
@@ -364,8 +440,11 @@ const server = createServer((request, response) => {
             blue: randomBytes(24).toString("base64url"),
             red: randomBytes(24).toString("base64url"),
           },
-          state: createSeriesState(id, DEFAULT_MAPS),
-          teamNames: { ...DEFAULT_TEAM_NAMES, blue: blueName },
+          state: createSeriesState(id, maps, bestOf),
+          teamNames: {
+            blue: blueName,
+            red: redName,
+          },
         };
         saveRoom(room);
         response.writeHead(201, { "content-type": "application/json" });
