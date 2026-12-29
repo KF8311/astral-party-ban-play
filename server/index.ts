@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
+import { AVAILABLE_MAP_IDS } from "../src/data/rules.ts";
 import {
   applyAction,
   createSeriesState,
@@ -21,9 +22,18 @@ import {
   undoLastAction,
 } from "../src/engine/draftEngine.ts";
 import charactersData from "../src/data/characters.json";
-import type { Character, SeriesState, Team } from "../src/types/draft.ts";
+import type {
+  Character,
+  MapSelection,
+  SeriesState,
+  Team,
+} from "../src/types/draft.ts";
 
-const DEFAULT_MAPS: [string, string, string] = ["Map 1", "Map 2", "Map 3"];
+const DEFAULT_MAPS: MapSelection = [
+  AVAILABLE_MAP_IDS[0],
+  AVAILABLE_MAP_IDS[1],
+  AVAILABLE_MAP_IDS[2],
+];
 const CHARACTER_CODES = new Set(
   (charactersData as Character[]).map((character) => character.code)
 );
@@ -33,6 +43,18 @@ const DEFAULT_TEAM_NAMES: Record<Team, string> = {
 };
 const RECONNECT_GRACE_MS = 15_000;
 const ROOM_STORE = join(dirname(fileURLToPath(import.meta.url)), "..", ".data", "rooms.json");
+
+function isMapSelection(value: unknown): value is MapSelection {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(
+      (map) =>
+        typeof map === "string" &&
+        AVAILABLE_MAP_IDS.some((availableMap) => availableMap === map)
+    )
+  );
+}
 
 interface RoomRecord {
   id: string;
@@ -262,7 +284,7 @@ function nextStateForEvent(
         state: startNextGame(
           room.state,
           winner,
-          DEFAULT_MAPS[room.state.currentGame]
+          room.state.maps[room.state.currentGame]
         ),
         teamNames: room.teamNames,
       };
@@ -272,7 +294,7 @@ function nextStateForEvent(
         throw new Error("Only the Blue team can reset the series.");
       }
       return {
-        state: createSeriesState(room.id, DEFAULT_MAPS),
+        state: createSeriesState(room.id, room.state.maps),
         teamNames: DEFAULT_TEAM_NAMES,
       };
     }
@@ -353,6 +375,13 @@ const server = createServer((request, response) => {
           isRecord(values) && typeof values.blueName === "string"
             ? values.blueName.trim()
             : DEFAULT_TEAM_NAMES.blue;
+        const selectedMaps = isRecord(values) ? values.maps : undefined;
+        if (selectedMaps !== undefined && !isMapSelection(selectedMaps)) {
+          response.writeHead(400, { "content-type": "application/json" });
+          response.end(JSON.stringify({ error: "Select exactly three valid maps." }));
+          return;
+        }
+        const maps = selectedMaps === undefined ? DEFAULT_MAPS : selectedMaps;
         if (!blueName || blueName.length > 24) {
           response.writeHead(400, { "content-type": "application/json" });
           response.end(JSON.stringify({ error: "Team names must be between 1 and 24 characters." }));
@@ -366,7 +395,7 @@ const server = createServer((request, response) => {
             blue: randomBytes(24).toString("base64url"),
             red: randomBytes(24).toString("base64url"),
           },
-          state: createSeriesState(id, DEFAULT_MAPS),
+          state: createSeriesState(id, maps),
           teamNames: { ...DEFAULT_TEAM_NAMES, blue: blueName },
         };
         saveRoom(room);

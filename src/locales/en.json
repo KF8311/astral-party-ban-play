@@ -1,4 +1,5 @@
 {
+  
   "app": {
     "title": "Astral Party BP Draft (BO3)",
     "invalidAccess": "This room link is missing its room or team token.",
@@ -49,6 +50,10 @@
     "description": "Create a room to get private Blue and Red team links. Spectators can use the public live link.",
     "blueTeamName": "Blue Team Name",
     "blueTeam": "Blue Team",
+    "mapSelection": "Select a map for each game",
+    "game1": "Game 1",
+    "game2": "Game 2",
+    "game3": "Game 3",
     "creating": "Creating room...",
     "createRoom": "Create Room"
   },
@@ -139,5 +144,6 @@
     "306": "Sherry",
     "307": "Hiro",
     "308": "Ema"
-  }
+  },
+  "maps": ["Soul Celebration", "Dragon Palace Amusement Park", "Ghost Alley" ,"Garden Courtyard (All or Nothing)","Autumnwood Mirage"]
 }

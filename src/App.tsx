@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import charactersData from "./data/characters.json";
-import type { Character, SeriesState, Team } from "./types/draft";
+import type { Character, MapSelection, SeriesState, Team } from "./types/draft";
 import type { RoomAccess, RoomEvent, RoomServerMessage } from "./types/room";
 import {
   getCurrentGame,
@@ -235,14 +235,14 @@ export default function App() {
     );
   };
 
-  const handleCreateRoom = async (blueName: string) => {
+  const handleCreateRoom = async (blueName: string, maps: MapSelection) => {
     setCreating(true);
     setConnectionError(null);
     try {
       const response = await fetch("/api/rooms", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ blueName }),
+        body: JSON.stringify({ blueName, maps }),
       });
       const result = (await response.json().catch(() => null)) as
         | CreatedRoom

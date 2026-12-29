@@ -1,4 +1,5 @@
 export type Team = "blue" | "red";
+export type MapSelection = [string, string, string];
 export type DraftAction = "ban" | "pick";
 
 export interface Character {
@@ -38,6 +39,7 @@ export interface SeriesState {
   seriesId: string;
   bestOf: 3;
   currentGame: number;
+  maps: MapSelection;
   /** Character codes banned in the previous game (cannot be banned again, still pickable) */
   previousGameBans: number[];
   games: GameState[];

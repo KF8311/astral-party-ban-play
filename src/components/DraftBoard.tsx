@@ -178,7 +178,10 @@ export function DraftBoard({
   return (
     <section className="mb-5">
       <div className="mb-3 rounded-lg bg-slate-800 p-3 text-center font-semibold text-slate-50">
-        {t("draft.gameMap", { game: game.game, map: game.map })} |{" "}
+        {t("draft.gameMap", {
+          game: game.game,
+          map: t(`maps.${game.map}`, { defaultValue: game.map }),
+        })} |{" "}
         {currentStep
           ? t("draft.step", {
             step: currentStep.step,

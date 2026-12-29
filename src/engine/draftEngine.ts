@@ -1,5 +1,9 @@
-import { DRAFT_SEQUENCE, FORCED_BANS } from "../data/rules";
-import type { GameState, SeriesState, Team } from "../types/draft";
+import {
+  AVAILABLE_MAP_IDS,
+  DRAFT_SEQUENCE,
+  FORCED_BANS,
+} from "../data/rules";
+import type { GameState, MapSelection, SeriesState, Team } from "../types/draft";
 
 export function createGameState(game: number, map: string): GameState {
   return {
@@ -16,12 +20,13 @@ export function createGameState(game: number, map: string): GameState {
 
 export function createSeriesState(
   seriesId: string,
-  maps: [string, string, string]
+  maps: MapSelection
 ): SeriesState {
   return {
     seriesId,
     bestOf: 3,
     currentGame: 1,
+    maps: [...maps],
     previousGameBans: [],
     games: [createGameState(1, maps[0])],
   };
@@ -41,19 +46,33 @@ export function getCurrentStep(state: SeriesState) {
 }
 
 export function normalizeSeriesState(state: SeriesState): SeriesState {
+  const maps: MapSelection =
+    Array.isArray(state.maps) &&
+    state.maps.length === 3 &&
+    state.maps.every((map) => typeof map === "string")
+      ? [state.maps[0], state.maps[1], state.maps[2]]
+      : [AVAILABLE_MAP_IDS[0], AVAILABLE_MAP_IDS[1], AVAILABLE_MAP_IDS[2]];
+
   return {
     ...state,
+    maps,
     previousGameBans: Array.isArray(state.previousGameBans)
       ? state.previousGameBans
       : [],
     games: Array.isArray(state.games)
-      ? state.games.map((game) => ({
-          ...game,
-          forcedBans: Array.isArray(game.forcedBans)
-            ? game.forcedBans
-            : [...FORCED_BANS],
-        }))
-      : [createGameState(state.currentGame || 1, "Map 1")],
+      ? state.games.map((game) => {
+          const legacyMapIndex = ["Map 1", "Map 2", "Map 3"].indexOf(
+            game.map
+          );
+          return {
+            ...game,
+            map: legacyMapIndex === -1 ? game.map : String(legacyMapIndex),
+            forcedBans: Array.isArray(game.forcedBans)
+              ? game.forcedBans
+              : [...FORCED_BANS],
+          };
+        })
+      : [createGameState(state.currentGame || 1, "0")],
   };
 }
 
