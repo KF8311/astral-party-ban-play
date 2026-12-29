@@ -3,6 +3,7 @@ import type { Character, SeriesState } from "../types/draft";
 import { canSelect } from "../engine/draftEngine";
 import { getCharacterImage } from "../utils/characterImages";
 import { useTranslation } from "react-i18next";
+import i18n from "../i18n";
 
 interface CharacterPoolProps {
   characters: Character[];
@@ -47,11 +48,31 @@ export function CharacterPool({
     ? state.previousGameBans
     : [];
 
-  const filtered = characters.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      String(c.code).includes(query)
-  );
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const filtered = characters.filter((c) => {
+    if (!normalizedQuery) return true;
+
+    if (
+      c.name.toLowerCase().includes(normalizedQuery) ||
+      String(c.code).includes(query.trim())
+    ) {
+      return true;
+    }
+
+    const storeData = i18n.store?.data ?? {};
+    return Object.values(storeData).some((namespaces) => {
+      const charactersObj = Object.values(namespaces ?? {}).reduce<Record<string, string>>(
+        (acc, bundle) => {
+          const chars = (bundle as { characters?: Record<string, string> })?.characters;
+          return chars ? { ...acc, ...chars } : acc;
+        },
+        {}
+      );
+      const translated = charactersObj[String(c.code)];
+      return typeof translated === "string" && translated.toLowerCase().includes(normalizedQuery);
+    });
+  });
 
   return (
     <section className="mt-4">
@@ -83,10 +104,10 @@ export function CharacterPool({
               }
               onClick={() => onSelect(char.code)}
               className={`flex flex-col gap-1.5 rounded-md p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${isForcedBanned
-                  ? "border-2 border-red-600"
-                  : wasPrevBanned
-                    ? "border-2 border-dashed border-amber-600"
-                    : "border border-slate-400"
+                ? "border-2 border-red-600"
+                : wasPrevBanned
+                  ? "border-2 border-dashed border-amber-600"
+                  : "border border-slate-400"
                 } ${!disabled
                   ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                   : "cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
